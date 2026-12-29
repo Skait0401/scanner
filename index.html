@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>연구실 장비 전수 조사 OCR 판별기</title>
-  <!-- 외부 OCR 및 엑셀 라이브러리 (defer로 비동기 로딩, 실패해도 기본 기능 100% 작동) -->
+  <!-- 외부 CSS(Tailwind 등) 미사용: 순수 인라인 CSS + 순수 JS -->
   <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
@@ -14,19 +14,18 @@
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
-      --primary: #4f46e5;
-      --primary-active: #4338ca;
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --ok: #16a34a;
+      --ok-bg: #f0fdf4;
       --danger: #dc2626;
       --danger-bg: #fef2f2;
-      --success: #059669;
-      --success-bg: #ecfdf5;
-      --warn: #d97706;
-      --yellow-hl: #fde047;
-      --sat: env(safe-area-inset-top, 0px);
-      --sab: env(safe-area-inset-bottom, 0px);
+      --warn: #facc15;
+      --dark: #0f172a;
+      --kakao: #fee500;
     }
 
-    *, *::before, *::after {
+    * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
@@ -37,32 +36,23 @@
       width: 100%;
       height: 100dvh;
       overflow: hidden;
-      background: #e2e8f0;
+      background: #0f172a;
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
       touch-action: manipulation;
-      overscroll-behavior: none;
     }
 
-    .no-pointer {
-      pointer-events: none !important;
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    /* 최상위 고정 앱 래퍼 */
-    .app-shell {
+    .app {
       width: 100%;
-      max-width: 448px;
+      max-width: 480px;
       height: 100dvh;
       margin: 0 auto;
+      background: var(--bg);
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      background: var(--bg);
-      box-shadow: 0 0 24px rgba(15, 23, 42, 0.08);
+      position: relative;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.35);
     }
 
     /* 상단 헤더 */
@@ -70,674 +60,641 @@
       flex-shrink: 0;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: calc(10px + var(--sat)) 14px 10px;
+      padding: 10px 14px;
+      padding-top: max(10px, env(safe-area-inset-top));
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      z-index: 20;
     }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-    }
-
-    .brand-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      background: var(--primary);
-      color: #fff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-
-    .brand-title {
+    .app-title {
+      margin: 0;
       font-size: 16px;
       font-weight: 800;
-      margin: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      letter-spacing: -0.02em;
+      color: var(--text);
     }
-
     .header-badge {
-      flex-shrink: 0;
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--primary);
-      background: #eef2ff;
-      border: 1px solid #c7d2fe;
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-
-    /* 토스트 */
-    .toast {
-      position: fixed;
-      top: calc(62px + var(--sat));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 90;
-      max-width: 88vw;
-      background: rgba(15, 23, 42, 0.94);
-      color: #fff;
-      padding: 8px 14px;
-      border-radius: 12px;
       font-size: 12px;
       font-weight: 700;
-      text-align: center;
-      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+      color: var(--primary);
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
     }
 
-    /* 메인 영역 */
-    .app-main {
+    /* 메인 콘텐츠 */
+    .main-area {
       flex: 1;
       min-height: 0;
-      padding: 10px;
+      position: relative;
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
 
     .tab-panel {
-      flex: 1;
-      min-height: 0;
+      width: 100%;
+      height: 100%;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      overflow: hidden;
+      min-height: 0;
     }
-
+    .tab-panel.hidden {
+      display: none !important;
+    }
     .tab-panel.scrollable {
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      padding-bottom: 10px;
+      padding: 12px;
+      gap: 10px;
     }
 
+    /* 공통 카드 & 버튼 */
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 12px;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-    }
-
-    /* 스캔 탭: 상단 수동 입력 */
-    .manual-card {
       flex-shrink: 0;
     }
-
-    .field-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 800;
-      color: #334155;
-      margin-bottom: 6px;
-    }
-
-    .manual-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    .manual-input {
-      flex: 1;
-      min-width: 0;
-      padding: 11px 12px;
-      border-radius: 12px;
-      border: 1.5px solid #cbd5e1;
-      background: #f8fafc;
-      font-size: 15px;
-      font-weight: 700;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      color: var(--text);
-      outline: none;
-    }
-
-    .manual-input:focus {
-      border-color: var(--primary);
-      background: #fff;
-      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
-    }
-
     .btn {
       border: none;
       border-radius: 12px;
-      font-weight: 800;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 12px 14px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: transform 0.06s ease, opacity 0.15s ease;
-      user-select: none;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+      font-family: inherit;
     }
-
-    .btn:active:not(:disabled) {
-      transform: scale(0.98);
+    .btn:active {
+      transform: scale(0.97);
     }
-
-    .btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
     .btn-primary {
       background: var(--primary);
       color: #fff;
     }
-
+    .btn-primary:active {
+      background: var(--primary-dark);
+    }
     .btn-dark {
       background: #1e293b;
       color: #fff;
     }
-
-    .btn-success {
-      background: var(--success);
-      color: #fff;
+    .btn-ghost {
+      background: #e2e8f0;
+      color: var(--text);
     }
-
     .btn-danger {
       background: var(--danger);
       color: #fff;
     }
-
-    .btn-ghost {
-      background: #e2e8f0;
-      color: #1e293b;
+    .btn-ok {
+      background: var(--ok);
+      color: #fff;
+    }
+    .btn-kakao {
+      background: var(--kakao);
+      color: #191919;
     }
 
-    .btn-search {
-      padding: 0 18px;
-      font-size: 14px;
-      white-space: nowrap;
+    /* ========== 탭 1: 스캔 (수직 스크롤 없음) ========== */
+    #tab-scan {
+      padding: 10px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .manual-box {
       flex-shrink: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+    }
+    .manual-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .manual-row {
+      display: flex;
+      gap: 8px;
+    }
+    .manual-input {
+      flex: 1;
+      min-width: 0;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 11px;
+      padding: 11px 12px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.03em;
+      outline: none;
+      background: #f8fafc;
+    }
+    .manual-input:focus {
+      border-color: var(--primary);
+      background: #fff;
     }
 
-    /* 스캔 탭: 중단 카메라 카드 */
     .camera-card {
       flex: 1;
       min-height: 0;
+      background: #020617;
+      border-radius: 16px;
+      overflow: hidden;
+      position: relative;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      padding: 10px;
-      overflow: hidden;
     }
-
-    .viewfinder {
-      position: relative;
+    .camera-viewport {
       flex: 1;
       min-height: 0;
-      width: 100%;
-      background: #020617;
-      border-radius: 14px;
+      position: relative;
       overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      background: #020617;
+      cursor: pointer;
     }
-
-    .camera-video {
+    #cameraVideo {
       width: 100%;
       height: 100%;
       object-fit: cover;
       transform-origin: center center;
-      transition: transform 0.15s ease;
+      display: block;
     }
 
-    /* 텍스트 없는 정중앙 가로형 ROI 박스 */
+    /* 카메라 오버레이 (터치 통과 필수: pointer-events: none) */
     .roi-overlay {
       position: absolute;
       inset: 0;
+      pointer-events: none;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      z-index: 2;
     }
-
     .roi-box {
-      position: relative;
-      width: 86%;
-      height: 22%;
-      border: 1.5px solid #fde047;
-      border-radius: 4px;
+      width: 88%;
+      height: 24%;
+      border: 2px solid var(--warn);
+      border-radius: 10px;
       box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+      position: relative;
+      background: transparent;
+      pointer-events: none;
     }
-
     .roi-corner {
       position: absolute;
-      width: 14px;
-      height: 14px;
+      width: 18px;
+      height: 18px;
       border-color: #fde047;
       border-style: solid;
-      border-width: 0;
+      pointer-events: none;
     }
+    .roi-tl { top: -3px; left: -3px; border-width: 4px 0 0 4px; border-radius: 8px 0 0 0; }
+    .roi-tr { top: -3px; right: -3px; border-width: 4px 4px 0 0; border-radius: 0 8px 0 0; }
+    .roi-bl { bottom: -3px; left: -3px; border-width: 0 0 4px 4px; border-radius: 0 0 0 8px; }
+    .roi-br { bottom: -3px; right: -3px; border-width: 0 4px 4px 0; border-radius: 0 0 8px 0; }
 
-    .roi-corner.tl { top: -1px; left: -1px; border-top-width: 3px; border-left-width: 3px; }
-    .roi-corner.tr { top: -1px; right: -1px; border-top-width: 3px; border-right-width: 3px; }
-    .roi-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 3px; border-left-width: 3px; }
-    .roi-corner.br { bottom: -1px; right: -1px; border-bottom-width: 3px; border-right-width: 3px; }
-
-    /* 우측 상단 줌 컨트롤 */
-    .zoom-group {
+    /* 우측 상단 줌 버튼 */
+    .zoom-controls {
       position: absolute;
       top: 10px;
       right: 10px;
-      z-index: 15;
+      z-index: 4;
       display: flex;
       gap: 4px;
-      background: rgba(15, 23, 42, 0.65);
+      background: rgba(15, 23, 42, 0.72);
       padding: 4px;
-      border-radius: 10px;
+      border-radius: 999px;
       backdrop-filter: blur(4px);
     }
-
     .zoom-btn {
       border: none;
       background: transparent;
       color: #e2e8f0;
-      font-size: 11px;
-      font-weight: 800;
-      padding: 5px 8px;
-      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 999px;
       cursor: pointer;
     }
-
     .zoom-btn.active {
-      background: #fde047;
+      background: var(--warn);
       color: #0f172a;
     }
 
-    .camera-placeholder {
-      text-align: center;
-      color: #cbd5e1;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
+    .camera-status {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 3;
+      pointer-events: none;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.65);
+      padding: 4px 8px;
+      border-radius: 999px;
     }
 
-    .placeholder-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-      background: #1e293b;
+    .camera-error-box {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      color: #94a3b8;
+      padding: 20px;
+      text-align: center;
+      gap: 10px;
+    }
+    .camera-error-box.hidden {
+      display: none !important;
     }
 
-    .placeholder-text {
-      font-size: 13px;
-      font-weight: 700;
-      margin: 0;
-    }
-
-    /* 스캔 탭: 하단 액션 버튼 */
     .camera-actions {
       flex-shrink: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .action-grid {
+      background: #0f172a;
+      padding: 10px;
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
 
-    .btn-action {
-      padding: 13px 10px;
-      font-size: 14px;
-      border-radius: 14px;
-    }
-
-    .status-line {
-      margin: 0;
-      text-align: center;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* 하단 탭 네비게이션 */
-    .app-nav {
-      flex-shrink: 0;
-      background: var(--surface);
-      border-top: 1px solid var(--border);
-      padding-bottom: var(--sab);
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      z-index: 20;
-    }
-
-    .nav-btn {
-      border: none;
-      background: transparent;
-      padding: 10px 4px;
-      min-height: 54px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      cursor: pointer;
-    }
-
-    .nav-btn.active {
-      color: var(--primary);
-      font-weight: 800;
-    }
-
-    /* 현황 탭 */
+    /* ========== 탭 2: 현황 ========== */
     .progress-bar-bg {
       width: 100%;
       height: 10px;
       background: #e2e8f0;
       border-radius: 999px;
       overflow: hidden;
-      margin: 8px 0 12px;
+      margin-top: 8px;
     }
-
     .progress-bar-fill {
       height: 100%;
       width: 0%;
-      background: var(--success);
-      border-radius: 999px;
+      background: var(--ok);
       transition: width 0.25s ease;
     }
-
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
     }
-
     .stat-box {
-      border-radius: 12px;
-      padding: 10px 6px;
-      text-align: center;
       background: #f8fafc;
       border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 4px;
+      text-align: center;
     }
-
-    .stat-box.ok { background: var(--success-bg); border-color: #a7f3d0; }
+    .stat-box.ok { background: var(--ok-bg); border-color: #bbf7d0; }
     .stat-box.disposed { background: var(--danger-bg); border-color: #fecaca; }
-
-    .stat-label { font-size: 11px; font-weight: 700; color: var(--muted); }
-    .stat-box.ok .stat-label { color: #047857; }
-    .stat-box.disposed .stat-label { color: #b91c1c; }
-
-    .stat-num { font-size: 20px; font-weight: 900; margin-top: 2px; }
-    .stat-box.ok .stat-num { color: #065f46; }
-    .stat-box.disposed .stat-num { color: #991b1b; }
+    .stat-label { font-size: 11px; color: var(--muted); font-weight: 700; }
+    .stat-num { font-size: 17px; font-weight: 800; margin-top: 2px; }
+    .stat-box.ok .stat-num { color: var(--ok); }
+    .stat-box.disposed .stat-num { color: var(--danger); }
 
     .filter-row {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 6px;
+      flex-shrink: 0;
     }
-
     .filter-btn {
       border: 1px solid var(--border);
-      background: #f8fafc;
-      color: #475569;
-      padding: 8px 4px;
+      background: var(--surface);
+      color: var(--muted);
       border-radius: 10px;
-      font-size: 11px;
-      font-weight: 800;
+      padding: 8px 4px;
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
     }
-
     .filter-btn.active {
-      background: var(--primary);
-      border-color: var(--primary);
+      background: var(--dark);
       color: #fff;
+      border-color: var(--dark);
     }
 
-    .list-item {
-      padding: 12px;
-      border-bottom: 1px solid #f1f5f9;
+    .asset-list {
       display: flex;
-      justify-content: space-between;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+    }
+    .asset-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      display: flex;
       align-items: flex-start;
+      justify-content: space-between;
       gap: 8px;
     }
-
-    .list-item:last-child { border-bottom: none; }
-
-    .item-main { min-width: 0; flex: 1; }
-    .item-asset {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 13px;
+    .asset-item.confirmed {
+      border-left: 4px solid var(--ok);
+    }
+    .asset-item.disposed {
+      border-left: 4px solid var(--danger);
+      background: #fffafa;
+    }
+    .asset-item-main {
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .asset-code {
+      font-size: 14px;
       font-weight: 800;
-      color: var(--text);
       word-break: break-all;
+      color: var(--text);
     }
-    .item-name { font-size: 12px; font-weight: 700; color: #334155; margin-top: 2px; }
-    .item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; word-break: break-word; }
-
-    .badge {
-      flex-shrink: 0;
-      padding: 4px 8px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 800;
-    }
-    .badge-ok { background: #d1fae5; color: #065f46; }
-    .badge-wait { background: #e2e8f0; color: #475569; }
-    .badge-bad { background: #fee2e2; color: #991b1b; }
-
-    /* 리스트 관리 탭 */
-    .textarea-box {
-      width: 100%;
-      min-height: 110px;
-      padding: 10px;
-      border-radius: 12px;
-      border: 1.5px solid #cbd5e1;
+    .asset-meta {
       font-size: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      resize: vertical;
-      outline: none;
+      color: var(--muted);
+      margin-top: 2px;
+      line-height: 1.35;
     }
-
-    .textarea-box:focus {
-      border-color: var(--primary);
+    .asset-memo {
+      margin-top: 5px;
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #b91c1c;
+      background: #fee2e2;
+      padding: 2px 7px;
+      border-radius: 6px;
     }
-
-    .upload-label {
+    .item-actions {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 12px;
-      border: 2px dashed #94a3b8;
-      border-radius: 12px;
-      background: #f8fafc;
-      color: #334155;
-      font-size: 13px;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .pill {
+      font-size: 11px;
       font-weight: 800;
+      padding: 3px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .pill-ok { background: #dcfce7; color: #166534; }
+    .pill-wait { background: #e2e8f0; color: #475569; }
+    .pill-disposed { background: #fee2e2; color: #991b1b; }
+    .del-btn {
+      border: none;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      border-radius: 8px;
+      padding: 5px 8px;
       cursor: pointer;
     }
 
-    /* 모달 */
+    /* ========== 탭 3: 리스트 관리 ========== */
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .paste-area {
+      width: 100%;
+      min-height: 92px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 9px;
+      font-size: 12px;
+      resize: vertical;
+      font-family: inherit;
+    }
+
+    /* 하단 고정 내비게이션 */
+    .bottom-nav {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 20;
+    }
+    .nav-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 4px 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      position: relative;
+      font-family: inherit;
+    }
+    .nav-btn.active {
+      color: var(--primary);
+    }
+    .nav-badge {
+      position: absolute;
+      top: 5px;
+      right: 16%;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 모달 공통 */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 80;
       background: rgba(15, 23, 42, 0.65);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 16px;
+      z-index: 100;
     }
-
+    .modal-backdrop.hidden {
+      display: none !important;
+    }
     .modal-card {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: #fff;
       border-radius: 18px;
       padding: 16px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
-      max-height: 88dvh;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      max-height: 90dvh;
       overflow-y: auto;
     }
-
     .modal-title {
-      margin: 0 0 10px;
-      font-size: 16px;
-      font-weight: 900;
+      margin: 0 0 12px;
+      font-size: 17px;
+      font-weight: 800;
       text-align: center;
     }
 
-    /* 실물 태그 동일 표 형식 */
+    /* 실물 장비 태그 표 형식 */
     .tag-table {
       width: 100%;
       border-collapse: collapse;
-      border: 2px solid #0f172a;
+      border: 2px solid #1e293b;
       font-size: 12px;
       margin-bottom: 14px;
     }
-
     .tag-table th, .tag-table td {
-      border: 1px solid #0f172a;
-      padding: 7px 8px;
+      border: 1px solid #334155;
+      padding: 7px 6px;
       text-align: left;
       vertical-align: middle;
-      word-break: break-word;
+      word-break: break-all;
     }
-
     .tag-table th {
       background: #f1f5f9;
       font-weight: 800;
-      width: 74px;
+      width: 72px;
       text-align: center;
-      white-space: nowrap;
+      color: #0f172a;
+    }
+    .asset-highlight {
+      background: #fef08a;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-weight: 800;
+      color: #0f172a;
+      display: inline-block;
     }
 
-    .hl-asset {
-      background: var(--yellow-hl);
-      padding: 2px 4px;
-      border-radius: 3px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-weight: 900;
-      font-size: 13px;
-    }
-
-    .modal-actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
+    .choice-list {
+      display: flex;
+      flex-direction: column;
       gap: 8px;
+      margin-bottom: 12px;
     }
-
-    .modal-actions.single {
-      grid-template-columns: 1fr;
-    }
-
-    .modal-btn {
-      padding: 13px 10px;
-      font-size: 14px;
-      border-radius: 12px;
-    }
-
     .choice-btn {
       width: 100%;
-      padding: 13px 14px;
-      border-radius: 12px;
       border: 1.5px solid #cbd5e1;
       background: #f8fafc;
-      text-align: left;
-      cursor: pointer;
+      border-radius: 12px;
+      padding: 12px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      justify-content: space-between;
+      cursor: pointer;
+      text-align: left;
     }
-
     .choice-btn:active {
-      background: #eef2ff;
       border-color: var(--primary);
+      background: #eff6ff;
     }
-
     .choice-code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 14px;
-      font-weight: 900;
+      font-weight: 800;
       color: var(--text);
     }
-
     .choice-tag {
       font-size: 11px;
       font-weight: 800;
+      color: var(--primary);
+      background: #dbeafe;
       padding: 3px 8px;
       border-radius: 999px;
-      background: var(--yellow-hl);
-      color: #0f172a;
     }
 
-    .alert-box {
-      padding: 14px;
-      border-radius: 12px;
-      text-align: center;
+    .memo-input {
+      width: 100%;
+      border: 1.5px solid #fca5a5;
+      border-radius: 10px;
+      padding: 11px 12px;
       font-size: 14px;
-      font-weight: 800;
+      font-family: inherit;
+      margin-top: 8px;
       margin-bottom: 12px;
+      background: #fff;
+      outline: none;
+    }
+    .memo-input:focus {
+      border-color: var(--danger);
     }
 
-    .alert-warn {
-      background: #fffbeb;
-      color: #92400e;
-      border: 1px solid #fcd34d;
+    /* 토스트 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 74px;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 9px 14px;
+      border-radius: 999px;
+      z-index: 200;
+      pointer-events: none;
+      max-width: 90%;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.hidden {
+      display: none !important;
     }
 
-    .alert-danger {
-      background: #fef2f2;
-      color: #991b1b;
-      border: 1px solid #fca5a5;
+    .empty-msg {
+      text-align: center;
+      padding: 28px 12px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
     }
   </style>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app">
     <!-- 상단 헤더 -->
     <header class="app-header">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>
-          </svg>
-        </div>
-        <h1 class="brand-title">장비 전수 조사</h1>
-      </div>
+      <h1 class="app-title">장비 전수 조사 판별기</h1>
       <span id="headerBadge" class="header-badge">확인 0 / 0</span>
     </header>
 
-    <!-- 토스트 알림 -->
-    <div id="toast" class="toast hidden no-pointer"></div>
-
     <!-- 메인 영역 -->
-    <main class="app-main">
-      <!-- ==================== 탭 1: 스캔 (수직 스크롤 없음) ==================== -->
+    <main class="main-area">
+      <!-- ==================== 탭 1: 스캔 (고정 화면) ==================== -->
       <section id="tab-scan" class="tab-panel">
         <!-- 상단: 수동 번호 입력 (숫자 전용) -->
-        <div class="card manual-card">
-          <label for="manualInput" class="field-label">수동 번호 입력 (숫자만)</label>
+        <div class="manual-box">
+          <label for="manualInput" class="manual-label">수동 번호 입력 (숫자 전용 · U 유무는 조회 후 선택)</label>
           <div class="manual-row">
             <input
               id="manualInput"
@@ -745,57 +702,51 @@
               type="tel"
               inputmode="numeric"
               pattern="[0-9]*"
+              placeholder="자산번호 숫자 입력"
               autocomplete="off"
-              placeholder="예: 086190610401008607"
             />
-            <button id="btnManualSearch" type="button" class="btn btn-primary btn-search">조회</button>
+            <button id="btnManualSearch" type="button" class="btn btn-primary" style="flex-shrink:0; padding:11px 16px;">조회</button>
           </div>
         </div>
 
-        <!-- 중단: 상시 카메라 화면 & 정중앙 가로형 ROI -->
-        <div class="card camera-card">
-          <div id="viewfinder" class="viewfinder">
-            <video id="cameraVideo" class="camera-video hidden" autoplay playsinline muted></video>
-            <canvas id="captureCanvas" class="hidden"></canvas>
+        <!-- 하단: 상시 카메라 화면 -->
+        <div class="camera-card">
+          <div id="cameraViewport" class="camera-viewport">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <div id="ocrStatusLine" class="camera-status">대기 중</div>
 
             <!-- 우측 상단 줌 컨트롤 -->
-            <div id="zoomGroup" class="zoom-group hidden">
+            <div class="zoom-controls" id="zoomControls">
               <button type="button" class="zoom-btn active" data-zoom="1">1x</button>
               <button type="button" class="zoom-btn" data-zoom="1.5">1.5x</button>
               <button type="button" class="zoom-btn" data-zoom="2">2x</button>
             </div>
 
-            <!-- 텍스트/숫자 설명 없는 정중앙 가로형 ROI 박스 -->
-            <div id="roiOverlay" class="roi-overlay hidden no-pointer">
-              <div id="roiBox" class="roi-box no-pointer">
-                <span class="roi-corner tl no-pointer"></span>
-                <span class="roi-corner tr no-pointer"></span>
-                <span class="roi-corner bl no-pointer"></span>
-                <span class="roi-corner br no-pointer"></span>
+            <!-- 정중앙 가로형 ROI 박스 (텍스트/번호 설명 일절 없음, pointer-events: none) -->
+            <div class="roi-overlay">
+              <div id="roiBox" class="roi-box">
+                <span class="roi-corner roi-tl"></span>
+                <span class="roi-corner roi-tr"></span>
+                <span class="roi-corner roi-bl"></span>
+                <span class="roi-corner roi-br"></span>
               </div>
             </div>
 
-            <!-- 카메라 대기 화면 -->
-            <div id="cameraPlaceholder" class="camera-placeholder no-pointer">
-              <div class="placeholder-icon">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                  <circle cx="12" cy="13" r="4"/>
-                </svg>
+            <!-- 카메라 권한 오류 안내 -->
+            <div id="cameraErrorBox" class="camera-error-box hidden">
+              <div style="font-size:15px; font-weight:800;">카메라를 열 수 없습니다</div>
+              <div id="cameraErrorText" style="font-size:12px; color:#cbd5e1; line-height:1.45;">
+                브라우저 권한을 허용하거나 [기본 카메라로 찍기]를 이용해주세요.
               </div>
-              <p id="cameraPlaceholderText" class="placeholder-text">아래 버튼으로 카메라를 켜거나 촬영하세요</p>
+              <button id="btnRetryCamera" type="button" class="btn btn-primary" style="padding:10px 14px; font-size:13px;">카메라 다시 시도</button>
             </div>
           </div>
 
-          <!-- 하단: 큰 스캔 버튼 + 기본 카메라 촬영 버튼 -->
           <div class="camera-actions">
-            <div class="action-grid">
-              <button id="btnScan" type="button" class="btn btn-primary btn-action">스캔</button>
-              <label for="nativeCameraInput" class="btn btn-dark btn-action">기본 카메라로 찍기</label>
-              <input id="nativeCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
-            </div>
-            <p id="ocrStatusLine" class="status-line">준비됨</p>
+            <button id="btnScan" type="button" class="btn btn-primary">스캔</button>
+            <button id="btnNativeCam" type="button" class="btn btn-dark">기본 카메라로 찍기</button>
           </div>
+          <input id="nativeCamInput" type="file" accept="image/*" capture="environment" style="display:none;" />
         </div>
       </section>
 
@@ -810,6 +761,10 @@
             <div id="progressBar" class="progress-bar-fill"></div>
           </div>
           <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-label">전체</div>
+              <div id="statTotal" class="stat-num">0</div>
+            </div>
             <div class="stat-box ok">
               <div class="stat-label">확인 완료</div>
               <div id="statConfirmed" class="stat-num">0</div>
@@ -819,209 +774,242 @@
               <div id="statRemaining" class="stat-num">0</div>
             </div>
             <div class="stat-box disposed">
-              <div class="stat-label">불용 리스트</div>
+              <div class="stat-label">불용</div>
               <div id="statDisposed" class="stat-num">0</div>
             </div>
           </div>
         </div>
 
-        <div class="card" style="padding:10px;">
-          <div class="filter-row" style="margin-bottom:10px;">
-            <button type="button" class="filter-btn active" data-filter="all">전체</button>
-            <button type="button" class="filter-btn" data-filter="remaining">미확인</button>
-            <button type="button" class="filter-btn" data-filter="confirmed">확인완료</button>
-            <button type="button" class="filter-btn" data-filter="disposed">불용 리스트</button>
-          </div>
-          <button id="btnDownloadCsv" type="button" class="btn btn-success" style="width:100%; padding:11px; font-size:13px;">
-            CSV 다운로드 (엑셀 한글 호환)
-          </button>
+        <div class="filter-row">
+          <button type="button" class="filter-btn active" data-filter="all">전체</button>
+          <button type="button" class="filter-btn" data-filter="confirmed">정상 완료</button>
+          <button type="button" class="filter-btn" data-filter="remaining">미확인</button>
+          <button type="button" class="filter-btn" data-filter="disposed">불용</button>
         </div>
 
-        <div class="card" style="padding:0; overflow:hidden;">
-          <div id="statusListContainer"></div>
-        </div>
+        <div id="statusList" class="asset-list"></div>
       </section>
 
       <!-- ==================== 탭 3: 리스트 관리 (내부 스크롤) ==================== -->
       <section id="tab-list" class="tab-panel scrollable hidden">
-        <div class="card">
-          <strong style="display:block; font-size:14px; margin-bottom:8px;">엑셀 / CSV 파일 업로드</strong>
-          <label for="fileUpload" class="upload-label">
-            .xlsx 또는 .csv 파일 선택
-          </label>
-          <input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-          <p style="font-size:11px; color:var(--muted); margin:8px 0 0; line-height:1.4;">
-            열 이름에 <b>자산번호</b>(필수), <b>관리번호</b>, <b>품명</b>, <b>규격명</b>, <b>사용위치</b>가 포함되면 자동 매핑됩니다.
+        <!-- 스캔 기록 내보내기 (CSV 탭 구분 2버튼) -->
+        <div class="card" style="background:#eef2ff; border:1.5px solid #c7d2fe;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:14px; color:#312e81;">스캔 기록 내보내기 (CSV · 탭 구분)</strong>
+            <span id="listHistoryBadge" class="header-badge" style="background:#fff;">기록 0건</span>
+          </div>
+          <div class="action-grid">
+            <button id="btnExportCsvLocal" type="button" class="btn btn-primary" style="font-size:13px;">로컬에 저장</button>
+            <button id="btnShareCsvKakao" type="button" class="btn btn-kakao" style="font-size:13px;">카톡 공유</button>
+          </div>
+          <p style="margin:8px 0 0; font-size:11px; color:#475569; line-height:1.4;">
+            포맷: UTF-8 BOM · 1열=자산번호, 2열=메모(정상 기본값 <b>-</b>), 구분자=탭(\t)
           </p>
         </div>
 
+        <!-- 엑셀/CSV 업로드 -->
         <div class="card">
-          <strong style="display:block; font-size:14px; margin-bottom:8px;">자산번호 직접 붙여넣기</strong>
-          <textarea id="pasteInput" class="textarea-box" placeholder="줄바꿈 또는 쉼표로 구분해 자산번호 입력&#10;예:&#10;086190610401008607U&#10;070190510201001234"></textarea>
+          <strong style="display:block; font-size:14px; margin-bottom:8px;">마스터 리스트 업로드 (.xlsx / .csv)</strong>
+          <input id="fileUpload" type="file" accept=".xlsx,.xls,.csv,.txt" style="width:100%; font-size:13px;" />
+          <p style="margin:6px 0 0; font-size:11px; color:var(--muted);">
+            컬럼 순서: 자산번호, 관리번호, 품명, 규격명, 사용위치
+          </p>
+        </div>
+
+        <!-- 텍스트 붙여넣기 -->
+        <div class="card">
+          <strong style="display:block; font-size:14px; margin-bottom:8px;">텍스트 붙여넣기 (추가 / 교체)</strong>
+          <textarea
+            id="pasteInput"
+            class="paste-area"
+            placeholder="엑셀 행을 그대로 붙여넣으세요 (자산번호, 관리번호, 품명, 규격명, 사용위치)"
+          ></textarea>
           <div class="action-grid" style="margin-top:8px;">
-            <button id="btnAddPaste" type="button" class="btn btn-primary" style="padding:11px; font-size:13px;">목록에 추가</button>
-            <button id="btnReplacePaste" type="button" class="btn btn-dark" style="padding:11px; font-size:13px;">목록 덮어쓰기</button>
+            <button id="btnAddPaste" type="button" class="btn btn-ghost" style="font-size:13px;">추가하기</button>
+            <button id="btnReplacePaste" type="button" class="btn btn-dark" style="font-size:13px;">전체 교체</button>
           </div>
         </div>
 
+        <!-- 데이터 관리 -->
         <div class="card">
           <strong style="display:block; font-size:14px; margin-bottom:8px;">데이터 관리</strong>
-          <div class="action-grid">
-            <button id="btnLoadSample" type="button" class="btn btn-ghost" style="padding:11px; font-size:13px;">샘플 다시 불러오기</button>
-            <button id="btnResetAll" type="button" class="btn btn-danger" style="padding:11px; font-size:13px;">전체 초기화</button>
+          <div class="action-grid" style="margin-bottom:8px;">
+            <button id="btnResetHistory" type="button" class="btn btn-danger" style="font-size:13px;">스캔 기록 초기화</button>
+            <button id="btnLoadSample" type="button" class="btn btn-ghost" style="font-size:13px;">샘플 복원</button>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- 하단 탭 네비게이션 -->
-    <nav class="app-nav">
+    <!-- 하단 고정 3탭 -->
+    <nav class="bottom-nav">
       <button type="button" class="nav-btn active" data-tab="scan">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>
         <span>스캔</span>
       </button>
       <button type="button" class="nav-btn" data-tab="status">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>현황</span>
+        <span id="navHistoryBadge" class="nav-badge">0</span>
       </button>
       <button type="button" class="nav-btn" data-tab="list">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
         <span>리스트 관리</span>
       </button>
     </nav>
   </div>
 
-  <!-- 모달: U 유무 선택 팝업 -->
+  <!-- ==================== 모달 1: 정상 자산 확인 팝업 (실물 태그 표 형식) ==================== -->
+  <div id="modalConfirm" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="confirmTitle" class="modal-title" style="color:var(--ok);">정상 자산 확인</h2>
+      <table class="tag-table">
+        <tr>
+          <th>관리번호</th>
+          <td id="tagMgmtNo">-</td>
+        </tr>
+        <tr>
+          <th>품명</th>
+          <td id="tagName">-</td>
+        </tr>
+        <tr>
+          <th>규격명</th>
+          <td id="tagSpec">-</td>
+        </tr>
+        <tr>
+          <th>자산번호<br/>/ 위치</th>
+          <td>
+            <span id="tagAssetNo" class="asset-highlight">-</span>
+            <span id="tagLocation" style="margin-left:4px; color:#334155; font-weight:600;"></span>
+          </td>
+        </tr>
+      </table>
+      <div class="action-grid">
+        <button id="btnConfirmOk" type="button" class="btn btn-ok">확인</button>
+        <button id="btnConfirmCancel" type="button" class="btn btn-ghost">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 2: U 유무 선택 팝업 ==================== -->
   <div id="modalUSelect" class="modal-backdrop hidden">
     <div class="modal-card">
       <h2 class="modal-title">U 유무 선택</h2>
-      <p id="uSelectDesc" style="font-size:12px; color:var(--muted); text-align:center; margin:0 0 12px;"></p>
-      <div id="uChoiceContainer"></div>
-      <div class="modal-actions single" style="margin-top:6px;">
-        <button id="btnCancelUSelect" type="button" class="btn btn-ghost modal-btn">취소</button>
+      <p id="uSelectDesc" style="font-size:13px; color:var(--muted); text-align:center; margin:0 0 12px;"></p>
+      <div id="uChoiceContainer" class="choice-list"></div>
+      <button id="btnUSelectCancel" type="button" class="btn btn-ghost" style="width:100%;">취소</button>
+    </div>
+  </div>
+
+  <!-- ==================== 모달 3: 카메라 미발견 팝업 ==================== -->
+  <div id="modalNotFound" class="modal-backdrop hidden">
+    <div class="modal-card" style="text-align:center;">
+      <h2 class="modal-title">[리스트에 없습니다.]</h2>
+      <p style="font-size:13px; color:var(--muted); margin:0 0 14px; line-height:1.45;">
+        카메라 스캔으로 번호를 찾지 못했습니다.<br/>수동 입력으로 다시 확인해주세요.
+      </p>
+      <div class="action-grid">
+        <button id="btnGoManual" type="button" class="btn btn-primary">수동 입력으로 이동</button>
+        <button id="btnNotFoundClose" type="button" class="btn btn-ghost">닫기</button>
       </div>
     </div>
   </div>
 
-  <!-- 모달: 실물 태그 표 형식 확인 팝업 -->
-  <div id="modalConfirm" class="modal-backdrop hidden">
+  <!-- ==================== 모달 4: 불용 장비 경고 + 메모 입력 팝업 ==================== -->
+  <div id="modalDisposed" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h2 id="confirmTitle" class="modal-title">장비 정보 확인</h2>
-      <table class="tag-table">
-        <tbody>
-          <tr>
-            <th>관리번호</th>
-            <td id="tagMgmtNo">-</td>
-          </tr>
-          <tr>
-            <th>품 명</th>
-            <td id="tagName">-</td>
-          </tr>
-          <tr>
-            <th>규 격 명</th>
-            <td id="tagSpec">-</td>
-          </tr>
-          <tr>
-            <th>자산번호<br/>/위치</th>
-            <td>
-              <span id="tagAssetNo" class="hl-asset">-</span>
-              <span id="tagLocation" style="margin-left:4px; font-weight:700;"></span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="modal-actions">
-        <button id="btnConfirmOk" type="button" class="btn btn-success modal-btn">확인</button>
-        <button id="btnConfirmCancel" type="button" class="btn btn-ghost modal-btn">취소</button>
+      <h2 class="modal-title" style="color:var(--danger);">[리스트에 없습니다.<br/>불용된 장비입니다.]</h2>
+      <div style="background:var(--danger-bg); border:1px solid #fecaca; border-radius:10px; padding:9px; text-align:center; font-size:14px; font-weight:800; color:#991b1b;">
+        자산번호: <span id="disposedAssetNo">-</span>
+      </div>
+      <label for="disposedMemoInput" style="display:block; font-size:12px; font-weight:700; color:#475569; margin-top:10px;">
+        불용 메모 입력 (예: 위치, 상태, 특이사항)
+      </label>
+      <input
+        id="disposedMemoInput"
+        class="memo-input"
+        type="text"
+        placeholder="비워두면 '-' 로 저장됩니다"
+        autocomplete="off"
+      />
+      <div class="action-grid">
+        <button id="btnSaveDisposed" type="button" class="btn btn-danger">확인 및 불용 저장</button>
+        <button id="btnCancelDisposed" type="button" class="btn btn-ghost">취소</button>
       </div>
     </div>
   </div>
 
-  <!-- 모달: 미일치 / 불용 경고 팝업 -->
-  <div id="modalAlert" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h2 id="alertTitle" class="modal-title">안내</h2>
-      <div id="alertBox" class="alert-box alert-warn"></div>
-      <p id="alertSub" style="font-size:12px; color:var(--muted); text-align:center; margin:0 0 14px;"></p>
-      <div class="modal-actions single">
-        <button id="btnAlertOk" type="button" class="btn btn-primary modal-btn">확인</button>
-      </div>
-    </div>
-  </div>
+  <!-- 토스트 -->
+  <div id="toast" class="toast hidden"></div>
 
   <script>
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'lab_asset_scanner_clean_v3';
+      var STORAGE_KEY = 'lab_asset_scanner_v3_state';
 
-      const SAMPLE_ASSETS = [
+      // 기본 샘플 데이터 5종 (동일 번호 U 포함 / 미포함 테스트 포함)
+      var SAMPLE_ASSETS = [
         {
           assetNo: '086190610401008607U',
           mgmtNo: 'KKR-P-23013444-40002879',
           name: '데스크톱컴퓨터',
-          spec: '데스크톱컴퓨터, 삼보컴퓨터, DT166-G651-0U01, Intel Core i5',
-          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523'
+          spec: '삼보컴퓨터 DT166-G651-0U01',
+          location: '나노과학기술관 2523'
         },
         {
           assetNo: '086190610401008607',
           mgmtNo: 'KKR-P-23013444-40002880',
           name: '모니터',
-          spec: '27인치 LED 모니터, FHD',
-          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523'
+          spec: 'U 미포함 테스트용',
+          location: '나노과학기술관 2523'
         },
         {
-          assetNo: '086210310502001122U',
-          mgmtNo: 'KKR-P-23013444-40003102',
+          assetNo: '070210410200123456',
+          mgmtNo: 'KKR-P-21041020-00123456',
           name: '오실로스코프',
-          spec: '디지털 오실로스코프 100MHz 4채널',
-          location: '나노메카트로닉스공학과/실험실 B'
+          spec: '디지털 오실로스코프',
+          location: '연구실 A'
         },
         {
-          assetNo: '070180910101004501',
-          mgmtNo: 'KKR-P-23013444-40001905',
-          name: '전원공급장치',
-          spec: 'DC Power Supply 30V 5A',
-          location: '나노메카트로닉스공학과/창고'
+          assetNo: '086200110500987654U',
+          mgmtNo: 'KKR-P-20011050-00987654',
+          name: '3D 프린터',
+          spec: 'FDM 3D 프린터',
+          location: '시제품실'
         },
         {
-          assetNo: '070200410301007890U',
-          mgmtNo: 'KKR-P-23013444-40004011',
-          name: '정밀전자저울',
-          spec: '0.001g 정밀 전자저울',
-          location: '나노메카트로닉스공학과/실험실 A'
+          assetNo: '070220810300555666',
+          mgmtNo: 'KKR-P-22081030-00555666',
+          name: '전자저울',
+          spec: '정밀 전자저울',
+          location: '창고 2'
         }
       ];
 
-      let state = {
+      var state = {
         assets: [],
-        confirmed: {},
-        disposed: []
+        confirmed: {},     // { assetNo: true }
+        disposed: [],      // [{ assetNo, memo, time }]
+        scanHistory: []    // [{ assetNo, memo, status, source, time }]
       };
 
-      let activeFilter = 'all';
-      let cameraStream = null;
-      let currentZoom = 1;
-      let isScanning = false;
-      let pendingAsset = null;
-      let alertFocusManual = false;
-      let toastTimer = null;
+      var activeFilter = 'all';
+      var cameraStream = null;
+      var currentZoom = 1;
+      var isScanning = false;
+      var pendingAsset = null;
+      var pendingSource = '수동';
+      var pendingDisposedNo = '';
+      var toastTimer = null;
 
       function $(id) {
         return document.getElementById(id);
       }
 
-      function showToast(msg) {
-        try {
-          const el = $('toast');
-          if (!el) return;
-          el.textContent = msg;
-          el.classList.remove('hidden');
-          clearTimeout(toastTimer);
-          toastTimer = setTimeout(function () {
-            el.classList.add('hidden');
-          }, 2200);
-        } catch (e) {}
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
       }
 
       function vibrate(pattern) {
@@ -1030,43 +1018,108 @@
         } catch (e) {}
       }
 
-      // 혼동 문자 정규화
-      function normalizeText(str) {
+      function showToast(msg) {
+        try {
+          var el = $('toast');
+          el.textContent = msg;
+          el.classList.remove('hidden');
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            el.classList.add('hidden');
+          }, 2600);
+        } catch (e) {}
+      }
+
+      // 혼동 문자 정규화: 0/O/o->0, 1/I/i/l->1, 8/B->8, 5/6/b->5, 4/A/a->4
+      function normalizeConfusable(str) {
         return String(str || '')
-          .toUpperCase()
-          .replace(/[O]/g, '0')
-          .replace(/[IL]/g, '1')
+          .replace(/[Oo]/g, '0')
+          .replace(/[Iil]/g, '1')
           .replace(/[B]/g, '8')
           .replace(/[6b]/g, '5')
-          .replace(/[A]/g, '4')
-          .replace(/[^0-9U]/g, '');
+          .replace(/[Aa]/g, '4')
+          .replace(/[^0-9A-Za-z]/g, '')
+          .toUpperCase();
       }
 
-      function stripU(assetNo) {
-        return String(assetNo || '').toUpperCase().replace(/U$/, '').replace(/[^0-9]/g, '');
+      function digitsOnly(str) {
+        return String(str || '').replace(/[^0-9]/g, '');
       }
 
+      // 레벤슈타인 편집 거리
       function levenshtein(a, b) {
-        const m = a.length;
-        const n = b.length;
-        if (!m) return n;
-        if (!n) return m;
-        const dp = [];
-        for (let i = 0; i <= m; i++) {
-          dp[i] = [i];
+        var s = String(a || '');
+        var t = String(b || '');
+        if (s === t) return 0;
+        if (!s.length) return t.length;
+        if (!t.length) return s.length;
+        var prev = [];
+        var curr = [];
+        for (var j = 0; j <= t.length; j++) prev[j] = j;
+        for (var i = 1; i <= s.length; i++) {
+          curr[0] = i;
+          for (var k = 1; k <= t.length; k++) {
+            var cost = s[i - 1] === t[k - 1] ? 0 : 1;
+            curr[k] = Math.min(
+              prev[k] + 1,
+              curr[k - 1] + 1,
+              prev[k - 1] + cost
+            );
+          }
+          var tmp = prev;
+          prev = curr;
+          curr = tmp;
         }
-        for (let j = 0; j <= n; j++) {
-          dp[0][j] = j;
-        }
-        for (let i = 1; i <= m; i++) {
-          for (let j = 1; j <= n; j++) {
-            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        return prev[t.length];
+      }
+
+      // OCR 결과에서 (086|070)으로 시작하고 선택적으로 끝에 U가 붙는 패턴 추출
+      function extractOcrCandidate(rawText) {
+        var cleaned = String(rawText || '')
+          .replace(/[Oo]/g, '0')
+          .replace(/[Iil]/g, '1')
+          .replace(/[B]/g, '8')
+          .replace(/[6b]/g, '5')
+          .replace(/[Aa]/g, '4')
+          .toUpperCase()
+          .replace(/[^0-9U]/g, '');
+
+        var m = cleaned.match(/(?:086|070)[0-9]{10,18}U?/);
+        if (m) return m[0];
+
+        var m2 = cleaned.match(/(?:086|070)[0-9]{5,20}U?/);
+        if (m2) return m2[0];
+
+        return cleaned;
+      }
+
+      function findAssetByOcr(candidate) {
+        if (!candidate || !state.assets.length) return null;
+        var normCand = normalizeConfusable(candidate);
+        if (!normCand) return null;
+
+        // 1차: 정규화 완전 일치
+        for (var i = 0; i < state.assets.length; i++) {
+          if (normalizeConfusable(state.assets[i].assetNo) === normCand) {
+            return state.assets[i];
           }
         }
-        return dp[m][n];
+
+        // 2차: 레벤슈타인 유사도 검색 (편집거리 2 이내)
+        var best = null;
+        var bestDist = 3;
+        for (var j = 0; j < state.assets.length; j++) {
+          var normTarget = normalizeConfusable(state.assets[j].assetNo);
+          var d = levenshtein(normCand, normTarget);
+          if (d < bestDist) {
+            bestDist = d;
+            best = state.assets[j];
+          }
+        }
+        return best;
       }
 
+      // 상태 저장 / 로드
       function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -1075,14 +1128,15 @@
 
       function loadState() {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
+          var raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
-            const parsed = JSON.parse(raw);
+            var parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.assets)) {
               state = {
                 assets: parsed.assets,
                 confirmed: parsed.confirmed || {},
-                disposed: Array.isArray(parsed.disposed) ? parsed.disposed : []
+                disposed: Array.isArray(parsed.disposed) ? parsed.disposed : [],
+                scanHistory: Array.isArray(parsed.scanHistory) ? parsed.scanHistory : []
               };
               return;
             }
@@ -1091,96 +1145,162 @@
         state = {
           assets: SAMPLE_ASSETS.map(function (a) { return Object.assign({}, a); }),
           confirmed: {},
-          disposed: []
+          disposed: [],
+          scanHistory: []
         };
         saveState();
       }
 
+      function nowTimeStr() {
+        var d = new Date();
+        var pad = function (n) { return String(n).padStart(2, '0'); };
+        return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+      }
+
+      function recordScanHistory(assetNo, memo, status, source) {
+        try {
+          var cleanNo = String(assetNo || '').trim();
+          if (!cleanNo) return;
+          var cleanMemo = String(memo || '').trim();
+          if (!cleanMemo) cleanMemo = '-';
+
+          state.scanHistory = state.scanHistory.filter(function (item) {
+            return item.assetNo !== cleanNo;
+          });
+          state.scanHistory.unshift({
+            assetNo: cleanNo,
+            memo: cleanMemo,
+            status: status,
+            source: source || '수동',
+            time: nowTimeStr()
+          });
+          saveState();
+        } catch (e) {}
+      }
+
+      // UI 갱신
       function updateUI() {
         try {
-          const total = state.assets.length;
-          const confirmedCount = state.assets.filter(function (a) {
+          var total = state.assets.length;
+          var confirmedCount = state.assets.filter(function (a) {
             return !!state.confirmed[a.assetNo];
           }).length;
-          const remainingCount = Math.max(0, total - confirmedCount);
-          const disposedCount = state.disposed.length;
-          const pct = total > 0 ? Math.round((confirmedCount / total) * 100) : 0;
+          var remainingCount = Math.max(0, total - confirmedCount);
+          var disposedCount = state.disposed.length;
+          var historyCount = state.scanHistory.length;
+          var pct = total > 0 ? Math.round((confirmedCount / total) * 100) : 0;
 
           $('headerBadge').textContent = '확인 ' + confirmedCount + ' / ' + total;
           $('progressText').textContent = pct + '% (' + confirmedCount + '/' + total + ')';
           $('progressBar').style.width = pct + '%';
+          $('statTotal').textContent = total;
           $('statConfirmed').textContent = confirmedCount;
           $('statRemaining').textContent = remainingCount;
           $('statDisposed').textContent = disposedCount;
+          $('navHistoryBadge').textContent = historyCount;
+          $('listHistoryBadge').textContent = '기록 ' + historyCount + '건';
 
           renderStatusList();
         } catch (e) {}
       }
 
       function renderStatusList() {
-        const container = $('statusListContainer');
-        if (!container) return;
-        container.innerHTML = '';
+        try {
+          var container = $('statusList');
+          container.innerHTML = '';
 
-        let items = [];
-        if (activeFilter === 'disposed') {
-          if (state.disposed.length === 0) {
-            container.innerHTML = '<div style="padding:28px; text-align:center; font-size:12px; color:#64748b;">등록된 불용 장비가 없습니다.</div>';
+          var rows = [];
+          if (activeFilter === 'all' || activeFilter === 'confirmed' || activeFilter === 'remaining') {
+            state.assets.forEach(function (a) {
+              var isOk = !!state.confirmed[a.assetNo];
+              if (activeFilter === 'confirmed' && !isOk) return;
+              if (activeFilter === 'remaining' && isOk) return;
+              rows.push({ type: isOk ? 'confirmed' : 'remaining', data: a });
+            });
+          }
+          if (activeFilter === 'all' || activeFilter === 'disposed') {
+            state.disposed.forEach(function (d) {
+              rows.push({ type: 'disposed', data: d });
+            });
+          }
+
+          if (!rows.length) {
+            container.innerHTML = '<div class="empty-msg">표시할 항목이 없습니다.</div>';
             return;
           }
-          state.disposed.forEach(function (d) {
-            const row = document.createElement('div');
-            row.className = 'list-item';
-            row.innerHTML =
-              '<div class="item-main">' +
-                '<div class="item-asset">' + escapeHtml(d.number) + '</div>' +
-                '<div class="item-sub">불용 확인 시각: ' + escapeHtml(d.time || '') + '</div>' +
-              '</div>' +
-              '<span class="badge badge-bad">불용</span>';
-            container.appendChild(row);
+
+          rows.forEach(function (row) {
+            var item = document.createElement('div');
+            if (row.type === 'disposed') {
+              item.className = 'asset-item disposed';
+              item.innerHTML =
+                '<div class="asset-item-main">' +
+                  '<div class="asset-code">' + escapeHtml(row.data.assetNo) + '</div>' +
+                  '<div class="asset-meta">불용 기록 · ' + escapeHtml(row.data.time || '') + '</div>' +
+                  '<div class="asset-memo">메모: ' + escapeHtml(row.data.memo || '-') + '</div>' +
+                '</div>' +
+                '<div class="item-actions">' +
+                  '<span class="pill pill-disposed">불용</span>' +
+                  '<button type="button" class="del-btn">삭제</button>' +
+                '</div>';
+              item.querySelector('.del-btn').addEventListener('click', function () {
+                state.disposed = state.disposed.filter(function (x) { return x.assetNo !== row.data.assetNo; });
+                state.scanHistory = state.scanHistory.filter(function (x) { return x.assetNo !== row.data.assetNo; });
+                saveState();
+                updateUI();
+              });
+            } else {
+              var a = row.data;
+              var isOk = row.type === 'confirmed';
+              item.className = 'asset-item' + (isOk ? ' confirmed' : '');
+              item.innerHTML =
+                '<div class="asset-item-main">' +
+                  '<div class="asset-code">' + escapeHtml(a.assetNo) + '</div>' +
+                  '<div class="asset-meta">' + escapeHtml(a.name || '-') + ' · ' + escapeHtml(a.location || '-') + '</div>' +
+                '</div>' +
+                '<div class="item-actions">' +
+                  '<span class="pill ' + (isOk ? 'pill-ok' : 'pill-wait') + '">' + (isOk ? '완료' : '미확인') + '</span>' +
+                  (isOk ? '<button type="button" class="del-btn">해제</button>' : '') +
+                '</div>';
+
+              item.querySelector('.asset-item-main').addEventListener('click', function () {
+                showConfirmModal(a, '장비 정보 확인', '현황');
+              });
+              var delBtn = item.querySelector('.del-btn');
+              if (delBtn) {
+                delBtn.addEventListener('click', function () {
+                  delete state.confirmed[a.assetNo];
+                  state.scanHistory = state.scanHistory.filter(function (x) { return x.assetNo !== a.assetNo; });
+                  saveState();
+                  updateUI();
+                });
+              }
+            }
+            container.appendChild(item);
           });
-          return;
-        }
-
-        items = state.assets.filter(function (a) {
-          const ok = !!state.confirmed[a.assetNo];
-          if (activeFilter === 'confirmed') return ok;
-          if (activeFilter === 'remaining') return !ok;
-          return true;
-        });
-
-        if (items.length === 0) {
-          container.innerHTML = '<div style="padding:28px; text-align:center; font-size:12px; color:#64748b;">해당 조건의 장비가 없습니다.</div>';
-          return;
-        }
-
-        items.forEach(function (a) {
-          const ok = !!state.confirmed[a.assetNo];
-          const row = document.createElement('div');
-          row.className = 'list-item';
-          row.innerHTML =
-            '<div class="item-main">' +
-              '<div class="item-asset">' + escapeHtml(a.assetNo) + '</div>' +
-              '<div class="item-name">' + escapeHtml(a.name || '-') + '</div>' +
-              '<div class="item-sub">' + escapeHtml(a.location || '-') + '</div>' +
-            '</div>' +
-            '<span class="badge ' + (ok ? 'badge-ok' : 'badge-wait') + '">' + (ok ? '확인완료' : '미확인') + '</span>';
-          container.appendChild(row);
-        });
+        } catch (e) {}
       }
 
-      function escapeHtml(s) {
-        return String(s || '')
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
+      // 탭 전환
+      function switchTab(tabName) {
+        try {
+          var panels = ['scan', 'status', 'list'];
+          panels.forEach(function (name) {
+            var panel = $('tab-' + name);
+            if (panel) panel.classList.toggle('hidden', name !== tabName);
+          });
+          var btns = document.querySelectorAll('.nav-btn');
+          btns.forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+          });
+        } catch (e) {}
       }
 
       // 모달 제어
-      function showConfirmModal(asset, titleText) {
+      function showConfirmModal(asset, titleText, sourceLabel) {
         pendingAsset = asset;
-        $('confirmTitle').textContent = titleText || '장비 정보 확인';
+        pendingSource = sourceLabel || '수동';
+        $('confirmTitle').textContent = titleText || '정상 자산 확인';
         $('tagMgmtNo').textContent = asset.mgmtNo || '-';
         $('tagName').textContent = asset.name || '-';
         $('tagSpec').textContent = asset.spec || '-';
@@ -1196,12 +1316,11 @@
 
       function showUSelectModal(digits, matches) {
         $('uSelectDesc').textContent = '입력 번호 [' + digits + ']에 해당하는 항목이 ' + matches.length + '건 있습니다. U 포함 여부를 선택해주세요.';
-        const box = $('uChoiceContainer');
+        var box = $('uChoiceContainer');
         box.innerHTML = '';
-
         matches.forEach(function (asset) {
-          const hasU = /U$/i.test(asset.assetNo);
-          const btn = document.createElement('button');
+          var hasU = /U$/i.test(asset.assetNo);
+          var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'choice-btn';
           btn.innerHTML =
@@ -1209,29 +1328,33 @@
             '<span class="choice-tag">' + (hasU ? 'U 포함' : '숫자만') + '</span>';
           btn.addEventListener('click', function () {
             $('modalUSelect').classList.add('hidden');
-            showConfirmModal(asset, '장비 정보 확인');
+            showConfirmModal(asset, '정상 자산 확인', '수동');
           });
           box.appendChild(btn);
         });
-
         $('modalUSelect').classList.remove('hidden');
       }
 
-      function showAlertModal(title, message, sub, isDanger, focusManual) {
-        alertFocusManual = !!focusManual;
-        $('alertTitle').textContent = title;
-        const box = $('alertBox');
-        box.textContent = message;
-        box.className = 'alert-box ' + (isDanger ? 'alert-danger' : 'alert-warn');
-        $('alertSub').textContent = sub || '';
-        $('modalAlert').classList.remove('hidden');
+      function showDisposedModal(digits) {
+        pendingDisposedNo = digits;
+        $('disposedAssetNo').textContent = digits;
+        $('disposedMemoInput').value = '';
+        $('modalDisposed').classList.remove('hidden');
+        setTimeout(function () {
+          try { $('disposedMemoInput').focus(); } catch (e) {}
+        }, 120);
       }
 
-      // 수동 숫자 조회
+      function closeDisposedModal() {
+        pendingDisposedNo = '';
+        $('modalDisposed').classList.add('hidden');
+      }
+
+      // 수동 번호 조회
       function handleManualSearch() {
         try {
-          const inputEl = $('manualInput');
-          const digits = String(inputEl.value || '').replace(/[^0-9]/g, '');
+          var inputEl = $('manualInput');
+          var digits = digitsOnly(inputEl.value);
           inputEl.value = digits;
 
           if (!digits) {
@@ -1240,570 +1363,552 @@
             return;
           }
 
-          // 끝의 U를 제외한 숫자 기준 완전 일치 검색
-          const exactMatches = state.assets.filter(function (a) {
-            return stripU(a.assetNo) === digits;
+          var matches = state.assets.filter(function (a) {
+            return digitsOnly(a.assetNo) === digits;
           });
 
-          if (exactMatches.length > 1) {
-            showUSelectModal(digits, exactMatches);
+          if (matches.length > 1) {
+            showUSelectModal(digits, matches);
+            return;
+          }
+          if (matches.length === 1) {
+            showConfirmModal(matches[0], '정상 자산 확인', '수동');
             return;
           }
 
-          if (exactMatches.length === 1) {
-            showConfirmModal(exactMatches[0], '장비 정보 확인');
-            return;
-          }
-
-          // 리스트에 없음 -> 불용 리스트 자동 등재
-          const nowStr = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-          const existsDisposed = state.disposed.some(function (d) { return d.number === digits; });
-          if (!existsDisposed) {
-            state.disposed.unshift({ number: digits, time: nowStr });
-            saveState();
-            updateUI();
-          }
-
+          // 리스트에 없음 -> 불용 경고 + 메모 입력 팝업
           vibrate([80, 40, 80]);
-          showAlertModal(
-            '불용 장비 알림',
-            '[리스트에 없습니다. 불용된 장비입니다.]',
-            '입력 번호(' + digits + ')가 현황 탭 [불용 리스트]에 자동 등재되었습니다.',
-            true,
-            false
-          );
+          showDisposedModal(digits);
         } catch (e) {
           showToast('조회 중 오류가 발생했습니다.');
         }
       }
 
-      // OCR 후보 추출 (086 / 070 우선)
-      function extractOcrCandidate(rawText) {
-        const clean = String(rawText || '')
-          .toUpperCase()
-          .replace(/[O]/g, '0')
-          .replace(/[IL]/g, '1')
-          .replace(/[B]/g, '8')
-          .replace(/[6b]/g, '5')
-          .replace(/[A]/g, '4');
-
-        const patternMatch = clean.match(/(086|070)[0-9]{6,20}U?/);
-        if (patternMatch) return patternMatch[0];
-
-        const fallbackMatch = clean.match(/[0-9]{10,22}U?/);
-        return fallbackMatch ? fallbackMatch[0] : '';
-      }
-
-      function findAssetByOcr(candidate) {
-        if (!candidate) return null;
-        const normCand = normalizeText(candidate);
-        const candDigits = stripU(normCand);
-
-        // 1차: 완전 일치
-        for (let i = 0; i < state.assets.length; i++) {
-          if (normalizeText(state.assets[i].assetNo) === normCand) return state.assets[i];
-        }
-        // 2차: U 제외 숫자 일치
-        for (let i = 0; i < state.assets.length; i++) {
-          if (stripU(state.assets[i].assetNo) === candDigits) return state.assets[i];
-        }
-        // 3차: 유사도 검색 (편집 거리 2 이내)
-        let best = null;
-        let bestDist = 3;
-        for (let i = 0; i < state.assets.length; i++) {
-          const dist = levenshtein(stripU(state.assets[i].assetNo), candDigits);
-          if (dist < bestDist) {
-            bestDist = dist;
-            best = state.assets[i];
-          }
-        }
-        return best;
-      }
-
-      // 카메라 제어
+      // 카메라 초기화
       async function startCamera() {
-        const statusLine = $('ocrStatusLine');
         try {
+          $('cameraErrorBox').classList.add('hidden');
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            $('cameraPlaceholderText').textContent = '이 브라우저는 실시간 카메라를 지원하지 않습니다.';
-            statusLine.textContent = '기본 카메라로 찍기 버튼을 이용하세요.';
-            return false;
+            $('cameraErrorText').textContent = '이 브라우저는 카메라 스트림을 지원하지 않습니다. [기본 카메라로 찍기]를 이용해주세요.';
+            $('cameraErrorBox').classList.remove('hidden');
+            return;
           }
-
-          cameraStream = await navigator.mediaDevices.getUserMedia({
+          if (cameraStream) {
+            cameraStream.getTracks().forEach(function (t) { t.stop(); });
+          }
+          var constraints = {
             video: {
               facingMode: { ideal: 'environment' },
               width: { ideal: 1920 },
-              height: { ideal: 1080 }
+              height: { ideal: 1080 },
+              focusMode: { ideal: 'continuous' }
             },
             audio: false
-          });
-
-          const video = $('cameraVideo');
+          };
+          cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+          var video = $('cameraVideo');
           video.srcObject = cameraStream;
           await video.play();
-
-          try {
-            const track = cameraStream.getVideoTracks()[0];
-            if (track && track.getCapabilities) {
-              const caps = track.getCapabilities();
-              if (caps.focusMode && caps.focusMode.includes('continuous')) {
-                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-              }
-            }
-          } catch (e) {}
-
-          video.classList.remove('hidden');
-          $('cameraPlaceholder').classList.add('hidden');
-          $('roiOverlay').classList.remove('hidden');
-          $('zoomGroup').classList.remove('hidden');
-          statusLine.textContent = '준비됨';
-          return true;
+          $('ocrStatusLine').textContent = '카메라 준비 완료';
         } catch (err) {
-          $('cameraPlaceholderText').textContent = '카메라 권한이 필요합니다.';
-          statusLine.textContent = '권한 허용 후 다시 스캔을 눌러주세요.';
-          return false;
+          $('cameraErrorText').textContent = '카메라 권한이 필요합니다. 허용 후 다시 시도하거나 [기본 카메라로 찍기]를 이용해주세요.';
+          $('cameraErrorBox').classList.remove('hidden');
+          $('ocrStatusLine').textContent = '카메라 오류';
         }
       }
 
+      // 줌 조절 (하드웨어 zoom 우선, 미지원 시 CSS scale)
       async function applyZoom(level) {
-        currentZoom = level;
-        document.querySelectorAll('.zoom-btn').forEach(function (b) {
-          b.classList.toggle('active', parseFloat(b.getAttribute('data-zoom')) === level);
-        });
-
-        const video = $('cameraVideo');
-        let hwApplied = false;
         try {
+          currentZoom = level;
+          var btns = document.querySelectorAll('.zoom-btn');
+          btns.forEach(function (b) {
+            b.classList.toggle('active', Number(b.getAttribute('data-zoom')) === level);
+          });
+          var video = $('cameraVideo');
+          var appliedHardware = false;
           if (cameraStream) {
-            const track = cameraStream.getVideoTracks()[0];
-            if (track && track.getCapabilities) {
-              const caps = track.getCapabilities();
-              if (caps.zoom) {
-                const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
-                await track.applyConstraints({ advanced: [{ zoom: clamped }] });
-                hwApplied = true;
+            var track = cameraStream.getVideoTracks()[0];
+            if (track && track.getCapabilities && track.applyConstraints) {
+              var caps = track.getCapabilities();
+              if (caps && caps.zoom) {
+                var target = Math.min(Math.max(level, caps.zoom.min || 1), caps.zoom.max || level);
+                await track.applyConstraints({ advanced: [{ zoom: target }] });
+                appliedHardware = true;
               }
             }
           }
-        } catch (e) {}
-
-        video.style.transform = hwApplied ? 'scale(1)' : 'scale(' + level + ')';
+          video.style.transform = appliedHardware ? 'scale(1)' : 'scale(' + level + ')';
+        } catch (e) {
+          $('cameraVideo').style.transform = 'scale(' + level + ')';
+        }
       }
 
-      async function triggerFocus() {
-        if (!cameraStream) return;
+      // 화면 터치 시 초점 재조정
+      async function refocusCamera() {
         try {
-          const track = cameraStream.getVideoTracks()[0];
-          if (track && track.getCapabilities) {
-            const caps = track.getCapabilities();
-            if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          if (!cameraStream) return;
+          var track = cameraStream.getVideoTracks()[0];
+          if (track && track.getCapabilities && track.applyConstraints) {
+            var caps = track.getCapabilities();
+            if (caps && caps.focusMode) {
               await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-              showToast('초점을 다시 맞춥니다.');
             }
           }
+          showToast('초점 재조정');
         } catch (e) {}
       }
 
-      // object-cover 기준 ROI 좌표 보정 후 OCR
-      async function runCameraScan() {
+      // 그레이스케일 + 대비 강화
+      function enhanceContrast(ctx, w, h) {
+        var imgData = ctx.getImageData(0, 0, w, h);
+        var d = imgData.data;
+        for (var i = 0; i < d.length; i += 4) {
+          var gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          var val = gray > 135 ? 255 : (gray < 85 ? 0 : (gray - 85) * 5.1);
+          d[i] = val;
+          d[i + 1] = val;
+          d[i + 2] = val;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      // object-cover 좌표 보정 후 정중앙 노란 ROI 영역만 크롭하여 OCR 실행
+      async function handleScanClick() {
         if (isScanning) return;
-        const statusLine = $('ocrStatusLine');
-
-        if (!cameraStream) {
-          const ok = await startCamera();
-          if (!ok) return;
-        }
-
-        if (typeof window.Tesseract === 'undefined') {
-          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 시도하세요.';
-          showToast('OCR 엔진 로딩 중...');
-          return;
-        }
-
-        const video = $('cameraVideo');
-        const roiBox = $('roiBox');
-        if (!video.videoWidth || !video.videoHeight) {
-          statusLine.textContent = '카메라 준비 중... 다시 눌러주세요.';
-          return;
-        }
-
-        isScanning = true;
-        statusLine.textContent = '이미지 인식 중...';
-
         try {
-          const vRect = video.getBoundingClientRect();
-          const rRect = roiBox.getBoundingClientRect();
-
-          const vw = video.videoWidth;
-          const vh = video.videoHeight;
-          const vRatio = vw / vh;
-          const eRatio = vRect.width / vRect.height;
-
-          let drawW, drawH, offsetX, offsetY;
-          if (eRatio > vRatio) {
-            drawW = vw;
-            drawH = vw / eRatio;
-            offsetX = 0;
-            offsetY = (vh - drawH) / 2;
-          } else {
-            drawH = vh;
-            drawW = vh * eRatio;
-            offsetX = (vw - drawW) / 2;
-            offsetY = 0;
+          var video = $('cameraVideo');
+          if (!video.videoWidth || !video.videoHeight) {
+            showToast('카메라 준비 중입니다. [기본 카메라로 찍기]도 가능합니다.');
+            return;
+          }
+          if (!window.Tesseract) {
+            showToast('OCR 엔진 로딩 중입니다. 잠시 후 다시 눌러주세요.');
+            return;
           }
 
-          const relX = (rRect.left - vRect.left) / vRect.width;
-          const relY = (rRect.top - vRect.top) / vRect.height;
-          const relW = rRect.width / vRect.width;
-          const relH = rRect.height / vRect.height;
+          isScanning = true;
+          $('ocrStatusLine').textContent = '인식 중...';
 
-          const sx = Math.max(0, Math.round(offsetX + relX * drawW));
-          const sy = Math.max(0, Math.round(offsetY + relY * drawH));
-          const sw = Math.max(10, Math.min(vw - sx, Math.round(relW * drawW)));
-          const sh = Math.max(10, Math.min(vh - sy, Math.round(relH * drawH)));
+          var vRect = video.getBoundingClientRect();
+          var rRect = $('roiBox').getBoundingClientRect();
 
-          const canvas = $('captureCanvas');
-          const scale = 2;
-          canvas.width = sw * scale;
-          canvas.height = sh * scale;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          var vw = video.videoWidth;
+          var vh = video.videoHeight;
+          var elW = vRect.width;
+          var elH = vRect.height;
+
+          var scale = Math.max(elW / vw, elH / vh);
+          var dispW = vw * scale;
+          var dispH = vh * scale;
+          var offsetX = (elW - dispW) / 2;
+          var offsetY = (elH - dispH) / 2;
+
+          var sx = Math.max(0, (rRect.left - vRect.left - offsetX) / scale);
+          var sy = Math.max(0, (rRect.top - vRect.top - offsetY) / scale);
+          var sw = Math.min(vw - sx, rRect.width / scale);
+          var sh = Math.min(vh - sy, rRect.height / scale);
+
+          var canvas = document.createElement('canvas');
+          var upscale = 2;
+          canvas.width = Math.max(100, Math.round(sw * upscale));
+          canvas.height = Math.max(40, Math.round(sh * upscale));
+          var ctx = canvas.getContext('2d');
           ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
           enhanceContrast(ctx, canvas.width, canvas.height);
-          await recognizeCanvas(canvas);
+
+          await runOcrOnCanvas(canvas, '카메라');
         } catch (err) {
-          statusLine.textContent = '스캔 오류: 다시 시도해주세요.';
-          showAlertModal('인식 실패', '[리스트에 없습니다.]', '수동으로 숫자 번호를 입력해주세요.', false, true);
+          $('ocrStatusLine').textContent = '인식 실패';
+          $('modalNotFound').classList.remove('hidden');
         } finally {
           isScanning = false;
         }
       }
 
+      // 기본 카메라 촬영 사진 OCR
       async function handleNativeCapture(ev) {
-        const file = ev.target.files && ev.target.files[0];
-        if (!file || isScanning) {
-          if (ev.target) ev.target.value = '';
-          return;
-        }
-
-        const statusLine = $('ocrStatusLine');
-        if (typeof window.Tesseract === 'undefined') {
-          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 시도하세요.';
+        var file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        if (!window.Tesseract) {
+          showToast('OCR 엔진 로딩 중입니다. 잠시 후 다시 시도해주세요.');
           ev.target.value = '';
           return;
         }
-
-        isScanning = true;
-        statusLine.textContent = '촬영 사진 분석 중...';
-
         try {
-          const url = URL.createObjectURL(file);
-          const img = new Image();
+          isScanning = true;
+          $('ocrStatusLine').textContent = '사진 분석 중...';
+          var img = new Image();
+          var url = URL.createObjectURL(file);
           await new Promise(function (resolve, reject) {
             img.onload = resolve;
             img.onerror = reject;
             img.src = url;
           });
-
-          const canvas = $('captureCanvas');
-          const maxDim = 1800;
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (w > maxDim || h > maxDim) {
-            const ratio = Math.min(maxDim / w, maxDim / h);
-            w = Math.round(w * ratio);
-            h = Math.round(h * ratio);
-          }
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          ctx.drawImage(img, 0, 0, w, h);
           URL.revokeObjectURL(url);
 
-          enhanceContrast(ctx, w, h);
-          await recognizeCanvas(canvas);
-        } catch (err) {
-          statusLine.textContent = '사진 분석 실패';
-          showAlertModal('인식 실패', '[리스트에 없습니다.]', '수동으로 숫자 번호를 입력해주세요.', false, true);
+          var maxW = 1400;
+          var ratio = img.width > maxW ? maxW / img.width : 1;
+          var canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * ratio);
+          canvas.height = Math.round(img.height * ratio);
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          enhanceContrast(ctx, canvas.width, canvas.height);
+
+          await runOcrOnCanvas(canvas, '기본카메라');
+        } catch (e) {
+          $('ocrStatusLine').textContent = '사진 분석 실패';
+          $('modalNotFound').classList.remove('hidden');
         } finally {
           isScanning = false;
           ev.target.value = '';
         }
       }
 
-      function enhanceContrast(ctx, w, h) {
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const d = imgData.data;
-        const contrast = 1.6;
-        for (let i = 0; i < d.length; i += 4) {
-          const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          const adj = Math.max(0, Math.min(255, (g - 128) * contrast + 128));
-          d[i] = d[i + 1] = d[i + 2] = adj;
-        }
-        ctx.putImageData(imgData, 0, 0);
-      }
-
-      async function recognizeCanvas(canvas) {
-        const statusLine = $('ocrStatusLine');
-        const res = await window.Tesseract.recognize(canvas, 'eng', {
+      async function runOcrOnCanvas(canvas, sourceLabel) {
+        var res = await window.Tesseract.recognize(canvas, 'eng', {
           tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
         });
-        const text = res && res.data && res.data.text ? res.data.text.trim() : '';
-        const candidate = extractOcrCandidate(text);
-        const matched = findAssetByOcr(candidate);
+        var rawText = res && res.data && res.data.text ? res.data.text.trim() : '';
+        var candidate = extractOcrCandidate(rawText);
+        var matched = findAssetByOcr(candidate);
 
         if (matched) {
-          statusLine.textContent = '인식 성공';
+          $('ocrStatusLine').textContent = '인식 성공';
           vibrate([40, 30, 40]);
-          showConfirmModal(matched, '스캔 결과 확인');
+          showConfirmModal(matched, '스캔 결과 확인', sourceLabel);
         } else {
-          statusLine.textContent = '리스트에 없음';
-          showAlertModal('인식 결과', '[리스트에 없습니다.]', '수동 입력칸에 숫자를 직접 입력해 확인해주세요.', false, true);
+          $('ocrStatusLine').textContent = '리스트에 없음';
+          $('modalNotFound').classList.remove('hidden');
         }
       }
 
-      // 파일 업로드 (SheetJS)
-      function handleFileUpload(ev) {
-        const file = ev.target.files && ev.target.files[0];
-        if (!file) return;
-
-        if (typeof window.XLSX === 'undefined') {
-          showToast('엑셀 파서 로딩 중입니다. 잠시 후 다시 시도하세요.');
-          ev.target.value = '';
-          return;
-        }
-
-        const reader = new FileReader();
-        reader.onload = function (e) {
-          try {
-            const data = new Uint8Array(e.target.result);
-            const wb = window.XLSX.read(data, { type: 'array' });
-            const sheet = wb.Sheets[wb.SheetNames[0]];
-            const rows = window.XLSX.utils.sheet_to_json(sheet, { defval: '' });
-
-            const imported = [];
-            rows.forEach(function (r) {
-              const keys = Object.keys(r);
-              const pick = function (kw) {
-                const k = keys.find(function (key) { return key.replace(/\s+/g, '').includes(kw); });
-                return k ? String(r[k]).trim() : '';
-              };
-              const assetNo = pick('자산번호') || pick('자산');
-              if (!assetNo) return;
-              imported.push({
-                assetNo: assetNo.replace(/\s+/g, '').toUpperCase(),
-                mgmtNo: pick('관리번호') || pick('관리'),
-                name: pick('품명'),
-                spec: pick('규격명') || pick('규격'),
-                location: pick('사용위치') || pick('위치')
-              });
-            });
-
-            if (imported.length === 0) {
-              showToast('자산번호 열을 찾지 못했습니다.');
-              return;
-            }
-
-            state.assets = imported;
-            state.confirmed = {};
-            saveState();
-            updateUI();
-            showToast(imported.length + '건의 장비를 불러왔습니다.');
-          } catch (err) {
-            showToast('파일을 읽는 중 오류가 발생했습니다.');
-          } finally {
-            ev.target.value = '';
-          }
-        };
-        reader.readAsArrayBuffer(file);
+      // CSV 생성: UTF-8 BOM + 탭(\t) 구분, 1열=자산번호, 2열=메모(정상 기본값 '-')
+      function buildTabCsv(includeBom) {
+        var lines = state.scanHistory.map(function (r) {
+          var no = String(r.assetNo || '').replace(/[\t\r\n]/g, ' ').trim();
+          var memo = String(r.memo || '-').replace(/[\t\r\n]/g, ' ').trim() || '-';
+          return no + '\t' + memo;
+        });
+        var body = lines.join('\r\n');
+        return includeBom ? '\uFEFF' + body : body;
       }
 
-      // 붙여넣기
-      function applyPaste(replaceAll) {
+      function getTodayYmd() {
+        var d = new Date();
+        var pad = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate());
+      }
+
+      function exportCsvLocal() {
         try {
-          const raw = String($('pasteInput').value || '').trim();
-          if (!raw) {
-            showToast('붙여넣을 자산번호를 입력해주세요.');
+          if (!state.scanHistory.length) {
+            showToast('내보낼 스캔 기록이 없습니다.');
             return;
           }
-          const tokens = raw.split(/[\r\n,;\s]+/).map(function (t) {
-            return t.trim().toUpperCase();
-          }).filter(Boolean);
-
-          const newItems = tokens.map(function (no) {
-            return { assetNo: no, mgmtNo: '', name: '', spec: '', location: '' };
-          });
-
-          if (replaceAll) {
-            state.assets = newItems;
-            state.confirmed = {};
-          } else {
-            const exists = new Set(state.assets.map(function (a) { return a.assetNo; }));
-            newItems.forEach(function (item) {
-              if (!exists.has(item.assetNo)) {
-                state.assets.push(item);
-                exists.add(item.assetNo);
-              }
-            });
-          }
-          saveState();
-          updateUI();
-          $('pasteInput').value = '';
-          showToast(replaceAll ? '목록을 덮어썼습니다.' : '목록에 추가했습니다.');
-        } catch (e) {
-          showToast('목록 반영 중 오류가 발생했습니다.');
-        }
-      }
-
-      // CSV 다운로드 (UTF-8 BOM)
-      function downloadCsv() {
-        try {
-          const lines = ['구분,자산번호,관리번호,품명,규격명,사용위치,확인여부'];
-          state.assets.forEach(function (a) {
-            const ok = state.confirmed[a.assetNo] ? '확인완료' : '미확인';
-            lines.push([
-              '정상목록',
-              a.assetNo,
-              a.mgmtNo,
-              a.name,
-              a.spec,
-              a.location,
-              ok
-            ].map(csvCell).join(','));
-          });
-          state.disposed.forEach(function (d) {
-            lines.push(['불용리스트', d.number, '', '', '', '', '불용(' + (d.time || '') + ')'].map(csvCell).join(','));
-          });
-
-          const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
+          var csv = buildTabCsv(true);
+          var filename = '장비전수조사_스캔기록_' + getTodayYmd() + '.csv';
+          var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
           a.href = url;
-          a.download = '장비_전수조사_결과.csv';
+          a.download = filename;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           URL.revokeObjectURL(url);
+          showToast('CSV 파일이 로컬에 저장되었습니다.');
         } catch (e) {
-          showToast('CSV 다운로드 실패');
+          showToast('CSV 로컬 저장에 실패했습니다.');
         }
       }
 
-      function csvCell(v) {
-        const s = String(v || '').replace(/"/g, '""');
-        return '"' + s + '"';
+      function copyFallback(text) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
       }
 
-      // 초기화
+      async function shareCsvKakao() {
+        try {
+          if (!state.scanHistory.length) {
+            showToast('공유할 스캔 기록이 없습니다.');
+            return;
+          }
+          var csvWithBom = buildTabCsv(true);
+          var filename = '장비전수조사_스캔기록_' + getTodayYmd() + '.csv';
+          var blob = new Blob([csvWithBom], { type: 'text/csv;charset=utf-8;' });
+          var file = typeof File !== 'undefined'
+            ? new File([blob], filename, { type: 'text/csv' })
+            : null;
+
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: '장비 전수조사 스캔 기록',
+              text: '스캔 기록 ' + state.scanHistory.length + '건 (탭 구분 CSV)'
+            });
+            return;
+          }
+
+          if (copyFallback(buildTabCsv(false))) {
+            showToast('파일 공유 미지원 환경: 탭 구분 텍스트를 클립보드에 복사했습니다.');
+          } else {
+            showToast('공유에 실패했습니다. [로컬에 저장]을 이용해주세요.');
+          }
+        } catch (e) {
+          if (e && e.name === 'AbortError') return;
+          if (copyFallback(buildTabCsv(false))) {
+            showToast('탭 구분 텍스트를 클립보드에 복사했습니다.');
+          } else {
+            showToast('공유에 실패했습니다.');
+          }
+        }
+      }
+
+      // 엑셀/CSV 업로드 및 텍스트 붙여넣기
+      function parseRowsToAssets(rows) {
+        var result = [];
+        rows.forEach(function (cols) {
+          if (!cols || !cols.length) return;
+          var assetNo = String(cols[0] || '').trim();
+          if (!assetNo || assetNo === '자산번호') return;
+          result.push({
+            assetNo: assetNo,
+            mgmtNo: String(cols[1] || '').trim(),
+            name: String(cols[2] || '').trim(),
+            spec: String(cols[3] || '').trim(),
+            location: String(cols[4] || '').trim()
+          });
+        });
+        return result;
+      }
+
+      function handleFileUpload(ev) {
+        var file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        try {
+          if (!window.XLSX) {
+            showToast('엑셀 파서(SheetJS)가 로드되지 않았습니다. 텍스트 붙여넣기를 이용해주세요.');
+            ev.target.value = '';
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function (e) {
+            try {
+              var data = new Uint8Array(e.target.result);
+              var wb = window.XLSX.read(data, { type: 'array' });
+              var sheet = wb.Sheets[wb.SheetNames[0]];
+              var rows = window.XLSX.utils.sheet_to_json(sheet, { header: 1 });
+              var parsed = parseRowsToAssets(rows);
+              if (!parsed.length) {
+                showToast('유효한 자산 데이터가 없습니다.');
+                return;
+              }
+              state.assets = parsed;
+              state.confirmed = {};
+              saveState();
+              updateUI();
+              showToast(parsed.length + '건의 마스터 리스트를 불러왔습니다.');
+            } catch (err) {
+              showToast('파일을 읽는 중 오류가 발생했습니다.');
+            }
+          };
+          reader.readAsArrayBuffer(file);
+        } catch (err) {
+          showToast('업로드 실패');
+        } finally {
+          ev.target.value = '';
+        }
+      }
+
+      function applyPaste(replaceAll) {
+        try {
+          var raw = $('pasteInput').value.trim();
+          if (!raw) {
+            showToast('붙여넣을 내용을 입력해주세요.');
+            return;
+          }
+          var lines = raw.split(/\r?\n/);
+          var rows = lines.map(function (line) {
+            if (line.indexOf('\t') !== -1) return line.split('\t');
+            return line.split(',');
+          });
+          var parsed = parseRowsToAssets(rows);
+          if (!parsed.length) {
+            showToast('인식된 자산번호가 없습니다.');
+            return;
+          }
+          if (replaceAll) {
+            state.assets = parsed;
+            state.confirmed = {};
+          } else {
+            var existingMap = {};
+            state.assets.forEach(function (a) { existingMap[a.assetNo] = true; });
+            parsed.forEach(function (a) {
+              if (!existingMap[a.assetNo]) state.assets.push(a);
+            });
+          }
+          $('pasteInput').value = '';
+          saveState();
+          updateUI();
+          showToast((replaceAll ? '전체 교체: ' : '추가 완료: ') + parsed.length + '건');
+        } catch (e) {
+          showToast('붙여넣기 처리 오류');
+        }
+      }
+
+      // 초기화 및 이벤트 바인딩 (전체 try-catch 보호)
       document.addEventListener('DOMContentLoaded', function () {
         try {
           loadState();
           updateUI();
+          startCamera();
         } catch (e) {}
 
-        // 수동 입력: 숫자 이외 즉시 제거
+        // 하단 탭
         try {
-          const manualInput = $('manualInput');
+          var navBtns = document.querySelectorAll('.nav-btn');
+          navBtns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              switchTab(btn.getAttribute('data-tab'));
+            });
+          });
+        } catch (e) {}
+
+        // 수동 입력 (숫자만 남기도록 즉시 필터)
+        try {
+          var manualInput = $('manualInput');
           manualInput.addEventListener('input', function () {
-            const cleaned = this.value.replace(/[^0-9]/g, '');
-            if (this.value !== cleaned) this.value = cleaned;
+            var filtered = digitsOnly(manualInput.value);
+            if (manualInput.value !== filtered) manualInput.value = filtered;
           });
           manualInput.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter') {
-              ev.preventDefault();
-              handleManualSearch();
-            }
+            if (ev.key === 'Enter') handleManualSearch();
           });
           $('btnManualSearch').addEventListener('click', handleManualSearch);
         } catch (e) {}
 
-        // 하단 탭 전환
+        // 카메라 & 줌
         try {
-          document.querySelectorAll('.nav-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              const target = btn.getAttribute('data-tab');
-              ['scan', 'status', 'list'].forEach(function (id) {
-                $('tab-' + id).classList.toggle('hidden', id !== target);
-              });
-              document.querySelectorAll('.nav-btn').forEach(function (b) {
-                b.classList.toggle('active', b.getAttribute('data-tab') === target);
-              });
-              if (target === 'status') updateUI();
+          $('btnScan').addEventListener('click', handleScanClick);
+          $('btnNativeCam').addEventListener('click', function () {
+            $('nativeCamInput').click();
+          });
+          $('nativeCamInput').addEventListener('change', handleNativeCapture);
+          $('btnRetryCamera').addEventListener('click', startCamera);
+          $('cameraViewport').addEventListener('click', function (ev) {
+            if (ev.target && ev.target.closest && ev.target.closest('.zoom-controls')) return;
+            refocusCamera();
+          });
+          var zoomBtns = document.querySelectorAll('.zoom-btn');
+          zoomBtns.forEach(function (zb) {
+            zb.addEventListener('click', function (ev) {
+              ev.stopPropagation();
+              applyZoom(Number(zb.getAttribute('data-zoom')));
             });
           });
         } catch (e) {}
 
-        // 카메라 & 스캔 & 줌 & 포커스
+        // 현황 필터
         try {
-          $('btnScan').addEventListener('click', runCameraScan);
-          $('nativeCameraInput').addEventListener('change', handleNativeCapture);
-          $('viewfinder').addEventListener('click', function (ev) {
-            if (ev.target && ev.target.closest && ev.target.closest('#zoomGroup')) return;
-            triggerFocus();
-          });
-          document.querySelectorAll('.zoom-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              applyZoom(parseFloat(btn.getAttribute('data-zoom')));
+          var filterBtns = document.querySelectorAll('.filter-btn');
+          filterBtns.forEach(function (fb) {
+            fb.addEventListener('click', function () {
+              activeFilter = fb.getAttribute('data-filter');
+              filterBtns.forEach(function (b) { b.classList.remove('active'); });
+              fb.classList.add('active');
+              renderStatusList();
             });
           });
         } catch (e) {}
 
-        // 모달 버튼
+        // 정상 확인 모달
         try {
-          $('btnCancelUSelect').addEventListener('click', function () {
-            $('modalUSelect').classList.add('hidden');
-          });
           $('btnConfirmOk').addEventListener('click', function () {
             if (pendingAsset) {
-              state.confirmed[pendingAsset.assetNo] = new Date().toISOString();
+              state.confirmed[pendingAsset.assetNo] = true;
+              recordScanHistory(pendingAsset.assetNo, '-', '정상', pendingSource);
               saveState();
               updateUI();
-              showToast('확인 완료 목록에 등재되었습니다.');
+              showToast('정상 자산 확인 완료 (메모: -)');
             }
             closeConfirmModal();
           });
           $('btnConfirmCancel').addEventListener('click', closeConfirmModal);
-          $('btnAlertOk').addEventListener('click', function () {
-            $('modalAlert').classList.add('hidden');
-            if (alertFocusManual) {
-              $('manualInput').focus();
-              alertFocusManual = false;
-            }
+        } catch (e) {}
+
+        // U 선택 모달
+        try {
+          $('btnUSelectCancel').addEventListener('click', function () {
+            $('modalUSelect').classList.add('hidden');
           });
         } catch (e) {}
 
-        // 현황 필터 & CSV
+        // 카메라 미발견 모달
         try {
-          document.querySelectorAll('.filter-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              activeFilter = btn.getAttribute('data-filter');
-              document.querySelectorAll('.filter-btn').forEach(function (b) {
-                b.classList.toggle('active', b.getAttribute('data-filter') === activeFilter);
-              });
-              renderStatusList();
-            });
+          $('btnGoManual').addEventListener('click', function () {
+            $('modalNotFound').classList.add('hidden');
+            switchTab('scan');
+            setTimeout(function () {
+              try { $('manualInput').focus(); } catch (e) {}
+            }, 80);
           });
-          $('btnDownloadCsv').addEventListener('click', downloadCsv);
+          $('btnNotFoundClose').addEventListener('click', function () {
+            $('modalNotFound').classList.add('hidden');
+          });
+        } catch (e) {}
+
+        // 불용 경고 + 메모 모달
+        try {
+          $('btnSaveDisposed').addEventListener('click', function () {
+            if (pendingDisposedNo) {
+              var memoVal = String($('disposedMemoInput').value || '').trim() || '-';
+              state.disposed = state.disposed.filter(function (d) { return d.assetNo !== pendingDisposedNo; });
+              state.disposed.unshift({
+                assetNo: pendingDisposedNo,
+                memo: memoVal,
+                time: nowTimeStr()
+              });
+              recordScanHistory(pendingDisposedNo, memoVal, '불용', '수동');
+              saveState();
+              updateUI();
+              showToast('불용 저장 완료: ' + pendingDisposedNo);
+            }
+            closeDisposedModal();
+          });
+          $('btnCancelDisposed').addEventListener('click', closeDisposedModal);
         } catch (e) {}
 
         // 리스트 관리
         try {
+          $('btnExportCsvLocal').addEventListener('click', exportCsvLocal);
+          $('btnShareCsvKakao').addEventListener('click', shareCsvKakao);
           $('fileUpload').addEventListener('change', handleFileUpload);
           $('btnAddPaste').addEventListener('click', function () { applyPaste(false); });
           $('btnReplacePaste').addEventListener('click', function () { applyPaste(true); });
+          $('btnResetHistory').addEventListener('click', function () {
+            state.scanHistory = [];
+            state.confirmed = {};
+            state.disposed = [];
+            saveState();
+            updateUI();
+            showToast('스캔 기록을 초기화했습니다.');
+          });
           $('btnLoadSample').addEventListener('click', function () {
             state.assets = SAMPLE_ASSETS.map(function (a) { return Object.assign({}, a); });
-            state.confirmed = {};
             saveState();
             updateUI();
-            showToast('샘플 데이터를 불러왔습니다.');
-          });
-          $('btnResetAll').addEventListener('click', function () {
-            state = { assets: [], confirmed: {}, disposed: [] };
-            saveState();
-            updateUI();
-            showToast('전체 데이터를 초기화했습니다.');
+            showToast('샘플 데이터를 복원했습니다.');
           });
         } catch (e) {}
       });
