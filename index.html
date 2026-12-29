@@ -137,6 +137,15 @@
           </label>
           <span class="text-[10px] font-semibold text-slate-500">없으면 불용 리스트 자동 등재</span>
         </div>
+        <!-- [1] 상단: 수동 번호 입력 카드 -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/90">
+        <div class="flex items-center justify-between mb-2">
+          <label for="manualInput" class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
+            수동 번호 입력
+          </label>
+          <span class="text-[10px] font-semibold text-slate-500">없으면 불용 리스트 자동 등재</span>
+        </div>
         <div class="flex gap-2">
           <div class="relative flex-1 min-w-0">
             <input
@@ -160,52 +169,44 @@
             type="button"
             class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition"
           >
-            대조
+            확인
           </button>
         </div>
       </div>
 
-      <!-- [2] 하단: 상시 켜짐 카메라 화면 & ROI 가이드 -->
+      <!-- [2] 하단: 상시 켜짐 카메라 화면 & 정중앙 가로형 ROI (텍스트/번호 설명 일절 없음) -->
       <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200/90 space-y-2.5">
         <div class="flex items-center justify-between px-0.5">
           <div class="flex items-center gap-2">
             <span id="ocrStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
             <span id="ocrStatusBadge" class="text-xs font-bold text-slate-700">대기 중</span>
           </div>
-          <!-- 자동 스캔 토글 -->
-          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-            <span class="text-xs font-bold text-slate-600">자동 스캔</span>
-            <input id="autoScanToggle" type="checkbox" class="sr-only peer" />
-            <div class="w-10 h-5 bg-slate-300 rounded-full peer peer-checked:bg-emerald-500 relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 shadow-inner"></div>
-          </label>
+          <!-- 줌 배율 버튼 -->
+          <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+            <button type="button" data-zoom="1" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-white text-indigo-700 shadow-sm transition">1x</button>
+            <button type="button" data-zoom="1.5" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 transition">1.5x</button>
+            <button type="button" data-zoom="2" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 transition">2x</button>
+          </div>
         </div>
 
-        <!-- 뷰파인더 컨테이너 -->
-        <div class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center shadow-inner">
+        <!-- 뷰파인더 컨테이너 (터치 시 초점 재조정) -->
+        <div id="viewfinder" class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center shadow-inner touch-manipulation">
           <!-- 실시간 비디오 (iOS Safari 호환 playsinline muted autoplay) -->
-          <video id="cameraVideo" class="w-full h-full object-cover hidden" autoplay playsinline muted></video>
+          <video id="cameraVideo" class="w-full h-full object-cover hidden transition-transform duration-150 origin-center" autoplay playsinline muted></video>
           <!-- OCR 전처리용 숨김 캔버스 -->
           <canvas id="captureCanvas" class="hidden"></canvas>
 
-          <!-- ROI 가이드 오버레이 (실물 태그 비율에 맞춘 외곽 + 좌측 하단 자산번호 영역) -->
-          <div id="roiOverlay" class="absolute inset-0 pointer-events-none hidden">
-            <!-- 외곽 태그 전체 영역 (반투명 점선) -->
-            <div class="absolute inset-[8%] border-2 border-dashed border-white/55 rounded-lg">
-              <!-- 네 모서리 브래킷 -->
-              <span class="absolute -top-0.5 -left-0.5 w-4 h-4 border-t-[3px] border-l-[3px] border-white/90 rounded-tl"></span>
-              <span class="absolute -top-0.5 -right-0.5 w-4 h-4 border-t-[3px] border-r-[3px] border-white/90 rounded-tr"></span>
-              <span class="absolute -bottom-0.5 -left-0.5 w-4 h-4 border-b-[3px] border-l-[3px] border-white/90 rounded-bl"></span>
-              <span class="absolute -bottom-0.5 -right-0.5 w-4 h-4 border-b-[3px] border-r-[3px] border-white/90 rounded-br"></span>
-              <span class="absolute top-1.5 right-2 text-[10px] font-bold text-white/80 bg-black/40 px-1.5 py-0.5 rounded">태그 테두리</span>
-
-              <!-- 좌측 하단 자산번호 ROI 박스 -->
-              <div id="roiBottomLeft" class="absolute left-0 bottom-[6%] w-[56%] h-[28%] border-[2.5px] border-yellow-300 bg-yellow-300/15 rounded-md flex items-end justify-start">
-                <span class="absolute -top-5 left-0 text-[10px] font-extrabold text-yellow-200 bg-slate-900/75 px-1.5 py-0.5 rounded whitespace-nowrap shadow">
-                  자산번호 영역 (086/070...)
-                </span>
-                <span class="w-2.5 h-2.5 border-b-[3px] border-l-[3px] border-yellow-300 m-0.5"></span>
-                <span class="ml-auto w-2.5 h-2.5 border-b-[3px] border-r-[3px] border-yellow-300 m-0.5"></span>
-              </div>
+          <!-- 정중앙 가로형 ROI 오버레이 (반투명 어두운 마스크 + 투명 박스 + 얇은 노란 테두리/모서리 브래킷만 표시) -->
+          <div id="roiOverlay" class="absolute inset-0 pointer-events-none hidden flex items-center justify-center overflow-hidden">
+            <div
+              id="roiBox"
+              class="relative w-[88%] h-[22%] rounded-md border border-yellow-300/90"
+              style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);"
+            >
+              <span class="absolute -top-0.5 -left-0.5 w-3.5 h-3.5 border-t-[3px] border-l-[3px] border-yellow-300 rounded-tl-sm"></span>
+              <span class="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 border-t-[3px] border-r-[3px] border-yellow-300 rounded-tr-sm"></span>
+              <span class="absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 border-b-[3px] border-l-[3px] border-yellow-300 rounded-bl-sm"></span>
+              <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-b-[3px] border-r-[3px] border-yellow-300 rounded-br-sm"></span>
             </div>
           </div>
 
@@ -228,12 +229,12 @@
         <button
           id="btnStartCamera"
           type="button"
-          class="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
+          class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
         >
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
           </svg>
-          카메라 켜기 / 스캔 시작
+          카메라 켜기
         </button>
 
         <button
@@ -251,7 +252,6 @@
         <!-- 최근 OCR 인식 텍스트 (디버그/확인용) -->
         <div id="lastOcrHint" class="hidden text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-600 flex items-center justify-between gap-2">
           <span class="truncate">최근 인식: <strong id="lastOcrText" class="font-mono text-slate-900"></strong></span>
-          <span class="shrink-0 text-[10px] font-bold text-indigo-600">086/070 탐색</span>
         </div>
       </div>
     </section>
@@ -463,90 +463,12 @@
 
     let cameraStream = null;
     let isScanning = false;
-    let autoScanTimer = null;
+    let currentZoom = 1;
+    let usesCssZoom = false;
     let pendingMatchAsset = null;
 
     // =========================================================================
-    // 2. 정규화 & 레벤슈타인 유사도 매칭
-    // =========================================================================
-    function normalizeAssetNo(raw) {
-      if (!raw) return '';
-      const cleaned = String(raw).replace(/[^a-zA-Z0-9]/g, '');
-      let out = '';
-      for (const ch of cleaned) {
-        if (ch === '0' || ch === 'O' || ch === 'o') out += '0';
-        else if (ch === '1' || ch === 'I' || ch === 'i' || ch === 'l') out += '1';
-        else if (ch === '8' || ch === 'B') out += '8';
-        else if (ch === '5' || ch === '6' || ch === 'b') out += '5';
-        else if (ch === '4' || ch === 'A' || ch === 'a') out += '4';
-        else out += ch.toUpperCase();
-      }
-      return out;
-    }
-
-    function levenshtein(a, b) {
-      const m = a.length, n = b.length;
-      if (!m) return n;
-      if (!n) return m;
-      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-      for (let i = 0; i <= m; i++) dp[i][0] = i;
-      for (let j = 0; j <= n; j++) dp[0][j] = j;
-      for (let i = 1; i <= m; i++) {
-        for (let j = 1; j <= n; j++) {
-          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-        }
-      }
-      return dp[m][n];
-    }
-
-    /**
-     * OCR 원문에서 086 또는 070으로 시작하는 자산번호 패턴 추출
-     */
-    function extractAssetCandidateFromOcr(text) {
-      if (!text) return null;
-      const compact = text.replace(/[\s\-_]/g, '');
-      const regex = /(086|070)[0-9OIlBb]{6,20}U?/gi;
-      const matches = compact.match(regex);
-      if (matches && matches.length > 0) {
-        // 가장 긴 매치 우선 반환
-        matches.sort((a, b) => b.length - a.length);
-        return matches[0].toUpperCase();
-      }
-      // 접두어 O/0 혼동 대응: O86, O70 등 정규화 후 재탐색
-      const normAll = normalizeAssetNo(compact);
-      const normMatch = normAll.match(/(086|070)[0-9]{6,20}U?/i);
-      if (normMatch) return normMatch[0].toUpperCase();
-      return null;
-    }
-
-    /**
-     * 정규화 완전 일치 -> 레벤슈타인 거리 1~2 이내 유사 일치 순으로 탐색
-     */
-    function findMatchingAsset(rawCandidate) {
-      const norm = normalizeAssetNo(rawCandidate);
-      if (!norm) return null;
-
-      // 1) 완전 일치
-      const exact = state.assets.find(a => a.norm === norm);
-      if (exact) return exact;
-
-      // 2) 유사도 일치 (거리 1~2 이내)
-      let best = null;
-      let bestDist = Infinity;
-      for (const a of state.assets) {
-        if (Math.abs(a.norm.length - norm.length) > 2) continue;
-        const d = levenshtein(a.norm, norm);
-        if (d <= 2 && d < bestDist) {
-          bestDist = d;
-          best = a;
-        }
-      }
-      return best;
-    }
-
-    // =========================================================================
-    // 3. 카메라 & 좌측 하단 ROI OCR 처리
+    // 3. 카메라, 줌, 터치 포커스 & object-cover 보정 ROI OCR 처리
     // =========================================================================
     async function startCamera() {
       const video = document.getElementById('cameraVideo');
@@ -565,8 +487,9 @@
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            focusMode: { ideal: 'continuous' }
           },
           audio: false
         });
@@ -581,47 +504,129 @@
         btnStart.innerHTML = '<span>카메라 실행 중 (상시 켜짐)</span>';
         btnStart.classList.replace('bg-slate-900', 'bg-emerald-700');
         setOcrStatus('대기 중', 'emerald');
-        showToast('좌측 하단 노란 영역에 자산번호를 맞추세요.');
       } catch (err) {
         setOcrStatus('카메라 권한 필요', 'rose');
         showToast('카메라 권한이 거부되었거나 HTTPS 환경이 아닙니다.');
       }
     }
 
+    async function setZoom(level) {
+      currentZoom = level;
+      const video = document.getElementById('cameraVideo');
+
+      document.querySelectorAll('.zoom-btn').forEach(btn => {
+        const active = parseFloat(btn.dataset.zoom) === level;
+        btn.classList.toggle('bg-white', active);
+        btn.classList.toggle('text-indigo-700', active);
+        btn.classList.toggle('font-extrabold', active);
+        btn.classList.toggle('shadow-sm', active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('font-bold', !active);
+      });
+
+      const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
+      if (track && track.getCapabilities) {
+        const caps = track.getCapabilities();
+        if (caps.zoom) {
+          try {
+            const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
+            await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+            usesCssZoom = false;
+            video.style.transform = '';
+            return;
+          } catch (e) {}
+        }
+      }
+      // 하드웨어 zoom 미지원 시 CSS transform scale + 크롭 보정
+      usesCssZoom = true;
+      video.style.transform = level === 1 ? '' : `scale(${level})`;
+    }
+
+    async function triggerAutofocus() {
+      const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
+      if (!track || !track.getCapabilities) return;
+      try {
+        const caps = track.getCapabilities();
+        if (caps.focusMode && caps.focusMode.includes('continuous')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+          setTimeout(() => {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }, 300);
+          showToast('초점 재조정 완료');
+        }
+      } catch (e) {}
+    }
+
     /**
-     * 비디오에서 좌측 하단 ROI 영역만 잘라 그레이스케일 + 대비 강화 후 OCR 수행
+     * object-cover 렌더링 비율 + CSS zoom을 정확히 역계산하여
+     * 화면에 보이는 roiBox 영역과 100% 일치하는 video 원본 픽셀을 크롭 후 OCR 수행
      */
-    async function runRoiScan(isAuto = false) {
+    async function runRoiScan() {
       if (!cameraStream || isScanning) return;
       if (!document.getElementById('resultModal').classList.contains('hidden')) return;
 
       const video = document.getElementById('cameraVideo');
       const canvas = document.getElementById('captureCanvas');
-      const roiBox = document.getElementById('roiBottomLeft');
+      const roiBox = document.getElementById('roiBox');
       if (!video.videoWidth || !video.videoHeight) return;
 
       isScanning = true;
       roiBox.classList.add('roi-active');
-      setOcrStatus('086/070 번호 탐색 중...', 'indigo');
+      setOcrStatus('인식 중...', 'indigo');
 
       try {
-        // 외곽 8% 인셋 내부의 좌측 하단 (x: 8%, y: 60%, w: 49%, h: 27%) 크롭
+        const vRect = video.getBoundingClientRect();
+        const rRect = roiBox.getBoundingClientRect();
+
+        // CSS zoom 적용 시 video.getBoundingClientRect()가 이미 scale된 크기이므로
+        // 실제 object-cover 기준 매핑 비율이 자동으로 일치함
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        const sx = Math.floor(vw * 0.06);
-        const sy = Math.floor(vh * 0.56);
-        const sw = Math.floor(vw * 0.54);
-        const sh = Math.floor(vh * 0.30);
+        const elW = vRect.width;
+        const elH = vRect.height;
 
-        canvas.width = sw * 2;
-        canvas.height = sh * 2;
+        const videoRatio = vw / vh;
+        const elRatio = elW / elH;
+
+        let renderW, renderH, offsetX, offsetY;
+        if (videoRatio > elRatio) {
+          // 가로가 잘리는 경우
+          renderH = elH;
+          renderW = elH * videoRatio;
+          offsetX = (renderW - elW) / 2;
+          offsetY = 0;
+        } else {
+          // 세로가 잘리는 경우
+          renderW = elW;
+          renderH = elW / videoRatio;
+          offsetX = 0;
+          offsetY = (renderH - elH) / 2;
+        }
+
+        const scaleX = vw / renderW;
+        const scaleY = vh / renderH;
+
+        const sx = Math.max(0, Math.floor((rRect.left - vRect.left + offsetX) * scaleX));
+        const sy = Math.max(0, Math.floor((rRect.top - vRect.top + offsetY) * scaleY));
+        const sw = Math.min(vw - sx, Math.floor(rRect.width * scaleX));
+        const sh = Math.min(vh - sy, Math.floor(rRect.height * scaleY));
+
+        if (sw <= 10 || sh <= 10) {
+          showToast('영역을 다시 맞춰주세요.');
+          return;
+        }
+
+        // 고해상도 확대로 OCR 정확도 향상
+        const upScale = Math.max(2, Math.min(3, 900 / sw));
+        canvas.width = Math.round(sw * upScale);
+        canvas.height = Math.round(sh * upScale);
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
         // 그레이스케일 + 대비 강화
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const d = imgData.data;
-        const contrast = 1.65;
+        const contrast = 1.7;
         for (let i = 0; i < d.length; i += 4) {
           const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
           let adj = (gray - 128) * contrast + 128;
@@ -640,12 +645,8 @@
 
         const candidate = extractAssetCandidateFromOcr(rawText);
         if (!candidate) {
-          if (!isAuto) {
-            setOcrStatus('번호 미인식', 'rose');
-            showModalNotFoundFromCamera();
-          } else {
-            setOcrStatus('자동 탐색 중...', 'indigo');
-          }
+          setOcrStatus('번호 미인식', 'rose');
+          showModalNotFoundFromCamera();
           return;
         }
 
@@ -655,15 +656,11 @@
           vibrate([50, 30, 50]);
           showModalFound(matched);
         } else {
-          if (!isAuto) {
-            setOcrStatus('리스트에 없음', 'rose');
-            showModalNotFoundFromCamera(candidate);
-          } else {
-            setOcrStatus('자동 탐색 중...', 'indigo');
-          }
+          setOcrStatus('리스트에 없음', 'rose');
+          showModalNotFoundFromCamera(candidate);
         }
       } catch (e) {
-        if (!isAuto) showToast('스캔 중 오류가 발생했습니다.');
+        showToast('스캔 중 오류가 발생했습니다.');
         setOcrStatus('대기 중', 'slate');
       } finally {
         isScanning = false;
@@ -1175,14 +1172,14 @@
       document.getElementById('btnScanNow').addEventListener('click', () => runRoiScan(false));
       document.getElementById('autoScanToggle').addEventListener('change', e => {
         if (e.target.checked) {
-          if (!cameraStream) startCamera();
-          autoScanTimer = setInterval(() => runRoiScan(true), 2200);
-          showToast('자동 스캔이 활성화되었습니다.');
-        } else {
-          clearInterval(autoScanTimer);
-          autoScanTimer = null;
-          setOcrStatus(cameraStream ? '대기 중' : '대기 중', cameraStream ? 'emerald' : 'slate');
-        }
+      // 카메라 / 스캔 / 줌 / 터치 포커스
+      document.getElementById('btnStartCamera').addEventListener('click', startCamera);
+      document.getElementById('btnScanNow').addEventListener('click', runRoiScan);
+      document.querySelectorAll('.zoom-btn').forEach(btn => {
+        btn.addEventListener('click', () => setZoom(parseFloat(btn.dataset.zoom)));
+      });
+      document.getElementById('viewfinder').addEventListener('click', () => {
+        if (cameraStream) triggerAutofocus();
       });
 
       // 리스트 관리
