@@ -3,1216 +3,1178 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>연구실 장비 전수 조사 OCR 판별기</title>
+  <title>장비 전수 조사</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Inter & Noto Sans KR -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Tesseract.js v5 (OCR Engine) -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <!-- SheetJS (xlsx) for Excel upload -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Optional CDNs (앱 초기화/버튼 동작은 이 스크립트 로딩 실패와 무관하게 100% 작동) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
   <style>
     :root {
       --sat: env(safe-area-inset-top, 0px);
       --sab: env(safe-area-inset-bottom, 0px);
     }
-    body {
+    html, body {
       font-family: 'Inter', 'Noto Sans KR', sans-serif;
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior-y: contain;
+    }
+    body {
       padding-top: var(--sat);
+      padding-bottom: calc(var(--sab) + 4.5rem);
     }
     .safe-bottom {
-      padding-bottom: calc(var(--sab) + 0.25rem);
+      padding-bottom: var(--sab);
     }
-    .main-bottom-pad {
-      padding-bottom: calc(var(--sab) + 5.25rem);
+    /* 모든 비대화형 오버레이는 터치를 절대 가로채지 않음 */
+    .no-pointer {
+      pointer-events: none !important;
     }
-    /* 커스텀 스크롤바 */
-    ::-webkit-scrollbar {
-      width: 5px;
-      height: 5px;
-    }
-    ::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
-    /* 스캔 애니메이션 */
-    @keyframes scanPulse {
-      0%, 100% { border-color: rgba(250, 204, 21, 0.9); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.4); }
-      50% { border-color: rgba(74, 222, 128, 0.95); box-shadow: 0 0 12px 2px rgba(74, 222, 128, 0.45); }
-    }
-    .roi-active {
-      animation: scanPulse 1.6s ease-in-out infinite;
-    }
-    @keyframes modalPop {
-      from { opacity: 0; transform: scale(0.95) translateY(8px); }
-      to { opacity: 1; transform: scale(1) translateY(0); }
-    }
-    .animate-modal-pop {
-      animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-    /* 실물 태그 표 스타일 */
+    /* 실물 정부/대학 자산 태그 표 UI */
     .tag-table {
       width: 100%;
       border-collapse: collapse;
       border: 2px solid #1e293b;
-      background-color: #ffffff;
+      background: #ffffff;
     }
     .tag-table th,
     .tag-table td {
       border: 1px solid #334155;
       padding: 8px 10px;
       font-size: 13px;
-      line-height: 1.35;
+      line-height: 1.4;
       vertical-align: middle;
       word-break: break-word;
     }
     .tag-table th {
-      background-color: #f1f5f9;
+      background: #f1f5f9;
       color: #0f172a;
       font-weight: 700;
       text-align: center;
       white-space: nowrap;
-      width: 78px;
-      letter-spacing: 0.04em;
+      width: 76px;
     }
     .asset-highlight {
-      background-color: #fef08a;
+      background: #fef08a;
       color: #0f172a;
-      padding: 2px 5px;
+      padding: 2px 6px;
       border-radius: 4px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-weight: 800;
-      letter-spacing: 0.02em;
       display: inline-block;
+    }
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .animate-modal {
+      animation: modalIn 0.16s ease-out forwards;
     }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-900 min-h-screen">
 
   <!-- 상단 고정 헤더 -->
-  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-    <div class="w-full max-w-md mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+  <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="w-full max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
           </svg>
         </div>
-        <div class="min-w-0">
-          <h1 class="text-sm font-extrabold tracking-tight text-slate-900 truncate">연구실 장비 전수 조사 OCR 판별기</h1>
-          <p class="text-[11px] text-slate-500 font-medium truncate">086 · 070 좌측 하단 ROI 전용 스캐너</p>
-        </div>
+        <h1 class="text-base font-extrabold tracking-tight text-slate-900 truncate">장비 전수 조사</h1>
       </div>
-      <div id="headerBadge" class="shrink-0 text-[11px] font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-full">
-        0 / 0
-      </div>
+      <span id="headerProgressBadge" class="shrink-0 text-xs font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full">
+        확인 0 / 5
+      </span>
     </div>
   </header>
 
-  <!-- 메인 콘텐츠 -->
-  <main class="flex-1 w-full max-w-md mx-auto px-3.5 pt-3 main-bottom-pad space-y-3">
+  <!-- 토스트 알림 (터치 방해 없음) -->
+  <div id="toast" class="no-pointer hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-xl bg-slate-900/95 text-white text-xs font-bold shadow-lg text-center"></div>
 
-    <!-- 토스트 알림 -->
-    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] hidden max-w-[90vw] px-4 py-2.5 rounded-2xl bg-slate-900/95 text-white text-xs font-bold shadow-xl text-center"></div>
+  <!-- 메인 콘텐츠 (모바일 max-w-md 중앙 정렬) -->
+  <main class="w-full max-w-md mx-auto px-3.5 pt-3 space-y-3">
 
-    <!-- =========================
-         TAB 1: 스캔 (수동 입력 상단 -> 카메라 하단)
-         ========================= -->
+    <!-- ==================== TAB 1: 스캔 ==================== -->
     <section id="tab-scan" class="space-y-3">
 
-      <!-- [1] 상단: 수동 번호 입력 카드 -->
-      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/90">
-        <div class="flex items-center justify-between mb-2">
-          <label for="manualInput" class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-            수동 번호 입력 (직접 대조)
-          </label>
-          <span class="text-[10px] font-semibold text-slate-500">없으면 불용 리스트 자동 등재</span>
-        </div>
-        <!-- [1] 상단: 수동 번호 입력 카드 -->
-      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200/90">
-        <div class="flex items-center justify-between mb-2">
-          <label for="manualInput" class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full bg-indigo-600"></span>
-            수동 번호 입력
-          </label>
-          <span class="text-[10px] font-semibold text-slate-500">없으면 불용 리스트 자동 등재</span>
-        </div>
+      <!-- 상단: 수동 자산번호 입력 (카메라 위 배치) -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
+        <label for="manualInput" class="block text-xs font-extrabold text-slate-800 mb-2">수동 입력</label>
         <div class="flex gap-2">
-          <div class="relative flex-1 min-w-0">
-            <input
-              id="manualInput"
-              type="text"
-              inputmode="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              placeholder="예: 086190610401008607U"
-              class="w-full pl-3.5 pr-9 py-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
-            />
-            <button
-              id="btnClearManual"
-              type="button"
-              aria-label="입력 지우기"
-              class="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 hidden items-center justify-center text-xs font-bold transition"
-            >✕</button>
-          </div>
+          <input
+            id="manualInput"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            placeholder="예: 086190610401008607U"
+            class="flex-1 min-w-0 px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+          />
           <button
-            id="btnManualCompare"
+            id="btnManualSearch"
             type="button"
-            class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.97] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition"
+            class="px-5 py-3 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm whitespace-nowrap shadow-sm"
           >
-            확인
+            조회
           </button>
         </div>
       </div>
 
-      <!-- [2] 하단: 상시 켜짐 카메라 화면 & 정중앙 가로형 ROI (텍스트/번호 설명 일절 없음) -->
-      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200/90 space-y-2.5">
-        <div class="flex items-center justify-between px-0.5">
-          <div class="flex items-center gap-2">
-            <span id="ocrStatusDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            <span id="ocrStatusBadge" class="text-xs font-bold text-slate-700">대기 중</span>
-          </div>
-          <!-- 줌 배율 버튼 -->
-          <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
-            <button type="button" data-zoom="1" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-extrabold bg-white text-indigo-700 shadow-sm transition">1x</button>
-            <button type="button" data-zoom="1.5" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 transition">1.5x</button>
-            <button type="button" data-zoom="2" class="zoom-btn px-2.5 py-1 rounded-md text-[11px] font-bold text-slate-600 transition">2x</button>
-          </div>
-        </div>
-
-        <!-- 뷰파인더 컨테이너 (터치 시 초점 재조정) -->
-        <div id="viewfinder" class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center shadow-inner touch-manipulation">
-          <!-- 실시간 비디오 (iOS Safari 호환 playsinline muted autoplay) -->
+      <!-- 중간: 상시 카메라 프리뷰 & 정중앙 가로형 ROI (오버레이 텍스트 전혀 없음) -->
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 space-y-2.5">
+        <div id="viewfinder" class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center touch-manipulation">
           <video id="cameraVideo" class="w-full h-full object-cover hidden transition-transform duration-150 origin-center" autoplay playsinline muted></video>
-          <!-- OCR 전처리용 숨김 캔버스 -->
           <canvas id="captureCanvas" class="hidden"></canvas>
 
-          <!-- 정중앙 가로형 ROI 오버레이 (반투명 어두운 마스크 + 투명 박스 + 얇은 노란 테두리/모서리 브래킷만 표시) -->
-          <div id="roiOverlay" class="absolute inset-0 pointer-events-none hidden flex items-center justify-center overflow-hidden">
+          <!-- 정중앙 가로형 ROI 오버레이: 텍스트/숫자/설명 일절 없음, pointer-events: none -->
+          <div id="roiOverlay" class="no-pointer hidden absolute inset-0 flex items-center justify-center overflow-hidden">
             <div
               id="roiBox"
-              class="relative w-[88%] h-[22%] rounded-md border border-yellow-300/90"
-              style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);"
+              class="no-pointer relative w-[86%] h-[22%] border border-yellow-300 rounded-sm"
+              style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);"
             >
-              <span class="absolute -top-0.5 -left-0.5 w-3.5 h-3.5 border-t-[3px] border-l-[3px] border-yellow-300 rounded-tl-sm"></span>
-              <span class="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 border-t-[3px] border-r-[3px] border-yellow-300 rounded-tr-sm"></span>
-              <span class="absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 border-b-[3px] border-l-[3px] border-yellow-300 rounded-bl-sm"></span>
-              <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-b-[3px] border-r-[3px] border-yellow-300 rounded-br-sm"></span>
+              <span class="no-pointer absolute -top-0.5 -left-0.5 w-3.5 h-3.5 border-t-[3px] border-l-[3px] border-yellow-300"></span>
+              <span class="no-pointer absolute -top-0.5 -right-0.5 w-3.5 h-3.5 border-t-[3px] border-r-[3px] border-yellow-300"></span>
+              <span class="no-pointer absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 border-b-[3px] border-l-[3px] border-yellow-300"></span>
+              <span class="no-pointer absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-b-[3px] border-r-[3px] border-yellow-300"></span>
             </div>
           </div>
 
-          <!-- 카메라 시작 전 안내 -->
-          <div id="cameraPlaceholder" class="px-5 text-center space-y-2.5 z-10">
-            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-800 text-indigo-300 flex items-center justify-center border border-slate-700">
+          <!-- 카메라 시작 전 상태 표시 -->
+          <div id="cameraPlaceholder" class="no-pointer text-center px-4 space-y-2">
+            <div class="w-11 h-11 mx-auto rounded-2xl bg-slate-800 text-slate-300 flex items-center justify-center">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
               </svg>
             </div>
-            <p class="text-sm font-bold text-white">카메라 권한을 허용해주세요</p>
-            <p class="text-[11px] text-slate-300 leading-relaxed">
-              한 번 켜면 스캔 후에도 카메라가<br/>꺼지지 않고 계속 유지됩니다.
-            </p>
+            <p id="cameraPlaceholderText" class="text-xs font-bold text-slate-300">아래 버튼을 눌러 카메라를 켜주세요</p>
           </div>
         </div>
 
-        <!-- 카메라 제어 & 스캔 버튼 -->
-        <button
-          id="btnStartCamera"
-          type="button"
-          class="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/>
-          </svg>
-          카메라 켜기
-        </button>
+        <!-- 카메라 컨트롤 영역 -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <button
+              id="btnStartCamera"
+              type="button"
+              class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 active:bg-slate-800 text-white font-bold text-xs shadow-sm"
+            >
+              카메라 켜기
+            </button>
+            <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+              <button type="button" data-zoom="1" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-sm">1x</button>
+              <button type="button" data-zoom="1.5" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600">1.5x</button>
+              <button type="button" data-zoom="2" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600">2x</button>
+            </div>
+          </div>
 
-        <button
-          id="btnScanNow"
-          type="button"
-          disabled
-          class="w-full py-4 px-4 rounded-xl bg-indigo-600 disabled:bg-slate-300 disabled:text-slate-500 hover:bg-indigo-700 active:scale-[0.98] text-white font-extrabold text-base flex items-center justify-center gap-2 shadow-md transition"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/>
-          </svg>
-          스캔
-        </button>
+          <button
+            id="btnScan"
+            type="button"
+            disabled
+            class="w-full py-4 rounded-xl bg-indigo-600 disabled:bg-slate-300 disabled:text-slate-500 active:bg-indigo-700 text-white font-extrabold text-base shadow-md"
+          >
+            스캔
+          </button>
 
-        <!-- 최근 OCR 인식 텍스트 (디버그/확인용) -->
-        <div id="lastOcrHint" class="hidden text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-600 flex items-center justify-between gap-2">
-          <span class="truncate">최근 인식: <strong id="lastOcrText" class="font-mono text-slate-900"></strong></span>
+          <p id="ocrStatusLine" class="text-center text-xs font-semibold text-slate-500">준비됨</p>
         </div>
       </div>
     </section>
 
-    <!-- =========================
-         TAB 2: 현황
-         ========================= -->
+    <!-- ==================== TAB 2: 현황 ==================== -->
     <section id="tab-status" class="hidden space-y-3">
-      <!-- 요약 지표 카드 4개 -->
-      <div class="grid grid-cols-2 gap-2.5">
-        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
-          <p class="text-[11px] font-bold text-slate-500">전체 대상</p>
-          <p id="statTotal" class="text-2xl font-extrabold text-slate-900 mt-0.5">0</p>
+      <!-- 요약 카운터 -->
+      <div class="grid grid-cols-4 gap-2">
+        <div class="bg-white rounded-2xl p-3 text-center border border-slate-200 shadow-sm">
+          <div class="text-[10px] font-bold text-slate-500">전체</div>
+          <div id="statTotal" class="text-lg font-extrabold text-slate-900 mt-0.5">0</div>
         </div>
-        <div class="bg-emerald-50 rounded-2xl p-3.5 shadow-sm border border-emerald-200">
-          <p class="text-[11px] font-bold text-emerald-700">확인 완료 (정상)</p>
-          <p id="statChecked" class="text-2xl font-extrabold text-emerald-700 mt-0.5">0</p>
+        <div class="bg-emerald-50 rounded-2xl p-3 text-center border border-emerald-200 shadow-sm">
+          <div class="text-[10px] font-bold text-emerald-700">정상 확인</div>
+          <div id="statChecked" class="text-lg font-extrabold text-emerald-700 mt-0.5">0</div>
         </div>
-        <div class="bg-amber-50 rounded-2xl p-3.5 shadow-sm border border-amber-200">
-          <p class="text-[11px] font-bold text-amber-700">미확인</p>
-          <p id="statUnchecked" class="text-2xl font-extrabold text-amber-700 mt-0.5">0</p>
+        <div class="bg-rose-50 rounded-2xl p-3 text-center border border-rose-200 shadow-sm">
+          <div class="text-[10px] font-bold text-rose-700">불용 처리</div>
+          <div id="statDisposed" class="text-lg font-extrabold text-rose-700 mt-0.5">0</div>
         </div>
-        <div class="bg-rose-50 rounded-2xl p-3.5 shadow-sm border border-rose-200">
-          <p class="text-[11px] font-bold text-rose-700">불용 발견</p>
-          <p id="statDisposed" class="text-2xl font-extrabold text-rose-700 mt-0.5">0</p>
-        </div>
-      </div>
-
-      <!-- 진행률 바 카드 -->
-      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
-        <div class="flex justify-between items-center text-xs font-bold mb-1.5">
-          <span class="text-slate-700">조사 진행률</span>
-          <span id="statProgressPct" class="text-indigo-600 font-extrabold">0%</span>
-        </div>
-        <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-          <div id="statProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        <div class="bg-amber-50 rounded-2xl p-3 text-center border border-amber-200 shadow-sm">
+          <div class="text-[10px] font-bold text-amber-700">미확인</div>
+          <div id="statUnchecked" class="text-lg font-extrabold text-amber-700 mt-0.5">0</div>
         </div>
       </div>
 
-      <!-- 필터 & 리스트 & 내보내기 -->
-      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-3">
-        <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl">
-          <button type="button" data-subtab="checked" class="status-subtab py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-sm transition">
-            정상 확인
-          </button>
-          <button type="button" data-subtab="disposed" class="status-subtab py-2 rounded-lg text-xs font-bold text-slate-600 transition">
-            불용 리스트
-          </button>
-          <button type="button" data-subtab="unchecked" class="status-subtab py-2 rounded-lg text-xs font-bold text-slate-600 transition">
-            미확인
-          </button>
+      <!-- 서브 탭 + 리스트 -->
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-3">
+        <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
+          <button type="button" data-subtab="checked" class="subtab-btn py-2 rounded-lg text-xs font-extrabold bg-white text-emerald-700 shadow-sm">정상 확인</button>
+          <button type="button" data-subtab="disposed" class="subtab-btn py-2 rounded-lg text-xs font-bold text-slate-600">불용 리스트</button>
+          <button type="button" data-subtab="unchecked" class="subtab-btn py-2 rounded-lg text-xs font-bold text-slate-600">미확인</button>
         </div>
 
-        <div id="statusListContainer" class="divide-y divide-slate-100 max-h-[45vh] overflow-y-auto pr-1"></div>
+        <div id="statusListContainer" class="divide-y divide-slate-100 max-h-[48vh] overflow-y-auto"></div>
 
         <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-          <button id="btnExportCsv" type="button" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-extrabold shadow-sm transition">
-            결과 CSV 다운로드
+          <button id="btnExportCsv" type="button" class="py-3 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">
+            CSV 다운로드
           </button>
-          <button id="btnResetStatus" type="button" class="py-3 rounded-xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] text-rose-700 border border-rose-200 text-xs font-extrabold transition">
-            현황 초기화
+          <button id="btnOpenReset" type="button" class="py-3 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
+            기록 초기화
           </button>
         </div>
       </div>
     </section>
 
-    <!-- =========================
-         TAB 3: 리스트 관리
-         ========================= -->
+    <!-- ==================== TAB 3: 리스트 관리 ==================== -->
     <section id="tab-list" class="hidden space-y-3">
-      <!-- 엑셀 업로드 카드 -->
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <!-- 파일 업로드 -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
         <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-sm font-extrabold text-slate-900">엑셀 / CSV 파일 업로드</h2>
-            <p class="text-[11px] text-slate-500 mt-0.5">자산번호, 관리번호, 품명, 규격명, 사용 위치 열 자동 인식</p>
-          </div>
-          <span id="manageCountBadge" class="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-extrabold">0개</span>
+          <h2 class="text-sm font-extrabold text-slate-900">엑셀 / CSV 파일 업로드</h2>
+          <span id="listCountBadge" class="text-xs font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">0개</span>
         </div>
-
-        <label for="excelFileInput" class="cursor-pointer flex flex-col items-center justify-center gap-1.5 py-5 px-4 rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 transition text-center">
-          <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
-          </svg>
-          <span class="text-xs font-extrabold text-indigo-700">.xlsx / .csv 파일 선택</span>
-          <span class="text-[10px] text-slate-500">업로드 시 기존 리스트에 반영되며 기기에 자동 저장됩니다</span>
-          <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+        <label for="fileInput" class="block cursor-pointer rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 py-5 px-4 text-center">
+          <span class="block text-xs font-extrabold text-indigo-700">.xlsx / .csv 파일 선택</span>
+          <span class="block text-[11px] text-slate-500 mt-1">자산번호, 관리번호, 품명, 규격명, 사용 위치</span>
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
         </label>
       </div>
 
-      <!-- 텍스트 붙여넣기 카드 -->
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
-        <h2 class="text-sm font-extrabold text-slate-900">직접 붙여넣기 (탭/쉼표 구분)</h2>
-        <p class="text-[11px] text-slate-500">
-          순서: <span class="font-semibold text-slate-700">자산번호, 관리번호, 품명, 규격명, 사용 위치</span><br/>
-          (엑셀에서 복사해서 그대로 붙여넣으면 탭으로 자동 구분됩니다.)
-        </p>
+      <!-- 직접 붙여넣기 -->
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <h2 class="text-sm font-extrabold text-slate-900">텍스트 붙여넣기</h2>
+        <p class="text-[11px] text-slate-500">탭 또는 쉼표로 구분 (한 줄에 하나씩 자산번호만 입력 가능)</p>
         <textarea
           id="bulkTextarea"
           rows="7"
           placeholder="086190610401008607U&#9;KKR-P-23013444-40002879&#9;데스크톱컴퓨터&#9;삼보컴퓨터 DT166&#9;나노과학기술관 [2523]"
-          class="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-[11px] font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+          class="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
         ></textarea>
-        <button id="btnSaveBulk" type="button" class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-extrabold shadow-sm transition">
-          리스트 저장 (기존 확인 기록 유지)
+        <button id="btnApplyBulk" type="button" class="w-full py-3.5 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm shadow-sm">
+          리스트 적용
         </button>
-        <button id="btnLoadSamples" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-          샘플 데이터 다시 불러오기
+        <button id="btnRestoreSamples" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-xs">
+          샘플 5개 복원
         </button>
       </div>
     </section>
-
   </main>
 
-  <!-- 하단 고정 탭 네비게이션 -->
-  <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] safe-bottom">
-    <div class="w-full max-w-md mx-auto grid grid-cols-3 h-14">
-      <button type="button" data-tab="scan" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-indigo-600 font-extrabold transition">
+  <!-- 하단 고정 네비게이션 (큰 터치 영역 min-h-12) -->
+  <nav class="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] safe-bottom">
+    <div class="w-full max-w-md mx-auto grid grid-cols-3">
+      <button type="button" data-tab="scan" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-indigo-600 font-extrabold text-xs">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
         </svg>
-        <span class="text-[11px]">스캔</span>
+        <span>스캔</span>
       </button>
-
-      <button type="button" data-tab="status" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold transition">
+      <button type="button" data-tab="status" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold text-xs">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
-        <span class="text-[11px]">현황</span>
+        <span>현황</span>
       </button>
-
-      <button type="button" data-tab="list" class="nav-tab flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold transition">
+      <button type="button" data-tab="list" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold text-xs">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/>
         </svg>
-        <span class="text-[11px]">리스트 관리</span>
+        <span>리스트 관리</span>
       </button>
     </div>
   </nav>
 
-  <!-- 결과 확인 팝업 모달 (Case A / B / C) -->
-  <div id="resultModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
-    <div id="resultModalCard" class="w-full max-w-md bg-white rounded-3xl p-4 shadow-2xl animate-modal-pop max-h-[90vh] overflow-y-auto"></div>
+  <!-- 결과 팝업 모달 (기본 hidden = display: none) -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/70 p-4">
+    <div id="resultModalBody" class="w-full max-w-md bg-white rounded-3xl p-4 shadow-2xl animate-modal max-h-[90vh] overflow-y-auto"></div>
   </div>
 
-  <!-- 현황 초기화 확인 모달 -->
-  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4">
+  <!-- 초기화 확인 모달 (기본 hidden = display: none) -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/70 p-4">
     <div class="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl space-y-4">
-      <h3 class="text-base font-extrabold text-slate-900">현황 초기화</h3>
+      <h3 class="text-base font-extrabold text-slate-900">기록 초기화</h3>
       <p class="text-xs text-slate-600 leading-relaxed">
-        확인 완료 기록과 불용 리스트 기록을 모두 초기화하시겠습니까?<br/>(등록된 전체 자산 리스트는 유지됩니다.)
+        정상 확인 기록과 불용 리스트를 초기화할까요? 전체 자산 리스트는 유지됩니다.
       </p>
       <div class="grid grid-cols-2 gap-2">
-        <button id="btnCancelReset" type="button" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">취소</button>
-        <button id="btnDoReset" type="button" class="py-2.5 rounded-xl bg-rose-600 text-white font-bold text-xs">초기화</button>
+        <button id="btnCancelReset" type="button" class="py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">취소</button>
+        <button id="btnConfirmReset" type="button" class="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs">초기화</button>
       </div>
     </div>
   </div>
 
   <script>
-    // =========================================================================
-    // 1. 초기 샘플 데이터 (사용자 제공 실물 태그 이미지 데이터 포함)
-    // =========================================================================
-    const STORAGE_KEY = 'lab_asset_scanner_v2';
+    (function () {
+      'use strict';
 
-    const SAMPLE_DATA = [
-      {
-        assetNo: '086190610401008607U',
-        manageNo: 'KKR-P-23013444-40002879',
-        itemName: '데스크톱컴퓨터',
-        spec: '데스크톱컴퓨터, 삼보컴퓨터, DT166-G651-0U01, Intel Core i5',
-        location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
-      },
-      {
-        assetNo: '086210415201004123U',
-        manageNo: 'KKR-P-23013444-40003105',
-        itemName: '오실로스코프',
-        spec: 'Tektronix, TBS1102C, 100MHz 2CH Digital Oscilloscope',
-        location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2521]'
-      },
-      {
-        assetNo: '070180922301001904',
-        manageNo: 'KKR-P-23013444-40001988',
-        itemName: '직류전원공급기',
-        spec: 'ODA, EX-30-5, 0~30V 5A Programmable DC Power Supply',
-        location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
-      },
-      {
-        assetNo: '070220311801005512U',
-        manageNo: 'KKR-P-23013444-40004012',
-        itemName: '전자저울',
-        spec: 'CAS, CAUW-220D, Dual Range Analytical Balance 0.01mg',
-        location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2519]'
-      },
-      {
-        assetNo: '086230804501007720',
-        manageNo: 'KKR-P-23013444-40004590',
-        itemName: '레이저거리측정기',
-        spec: 'Keyence, LK-G5000, High-Speed Laser Displacement Sensor',
-        location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
-      }
-    ];
+      const STORAGE_KEY = 'lab_asset_scanner_clean_v1';
 
-    let state = {
-      assets: [],      // { assetNo, norm, manageNo, itemName, spec, location, checked, checkedAt }
-      disposed: [],    // { assetNo, detectedAt }
-      subTab: 'checked'
-    };
+      const SAMPLE_ASSETS = [
+        {
+          assetNo: '086190610401008607U',
+          manageNo: 'KKR-P-23013444-40002879',
+          itemName: '데스크톱컴퓨터',
+          spec: '데스크톱컴퓨터, 삼보컴퓨터, DT166-G651-0U01, Intel Core i5',
+          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
+        },
+        {
+          assetNo: '086190610401008608U',
+          manageNo: 'KKR-P-23013444-40002880',
+          itemName: '모니터',
+          spec: '삼성전자 27인치 QHD',
+          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
+        },
+        {
+          assetNo: '070200110200001234',
+          manageNo: 'KKR-P-20011223-10000123',
+          itemName: '오실로스코프',
+          spec: 'Tektronix TBS1052B',
+          location: '나노과학기술관 [2521]'
+        },
+        {
+          assetNo: '070210550300005678',
+          manageNo: 'KKR-P-21055678-20000456',
+          itemName: '파워서플라이',
+          spec: 'ODA EX30-10',
+          location: '나노과학기술관 [2521]'
+        },
+        {
+          assetNo: '086220990100009999U',
+          manageNo: 'KKR-P-22099111-30000789',
+          itemName: '3D프린터',
+          spec: 'Sindoh 3DWOX 1',
+          location: '나노과학기술관 [2524]'
+        }
+      ];
 
-    let cameraStream = null;
-    let isScanning = false;
-    let currentZoom = 1;
-    let usesCssZoom = false;
-    let pendingMatchAsset = null;
+      let assets = [];
+      let disposed = [];
+      let currentSubTab = 'checked';
+      let cameraStream = null;
+      let isScanning = false;
+      let pendingAsset = null;
+      let toastTimer = null;
 
-    // =========================================================================
-    // 3. 카메라, 줌, 터치 포커스 & object-cover 보정 ROI OCR 처리
-    // =========================================================================
-    async function startCamera() {
-      const video = document.getElementById('cameraVideo');
-      const placeholder = document.getElementById('cameraPlaceholder');
-      const roiOverlay = document.getElementById('roiOverlay');
-      const btnStart = document.getElementById('btnStartCamera');
-      const btnScan = document.getElementById('btnScanNow');
-
-      if (cameraStream) {
-        showToast('카메라가 이미 켜져 있습니다.');
-        return;
+      // 안전 DOM 헬퍼
+      function $(id) {
+        return document.getElementById(id);
       }
 
-      try {
-        setOcrStatus('카메라 권한 요청 중...', 'amber');
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-            focusMode: { ideal: 'continuous' }
-          },
-          audio: false
+      function escapeHtml(str) {
+        return String(str == null ? '' : str).replace(/[&<>"']/g, function (m) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
         });
-        cameraStream = stream;
-        video.srcObject = stream;
-        await video.play();
-
-        video.classList.remove('hidden');
-        placeholder.classList.add('hidden');
-        roiOverlay.classList.remove('hidden');
-        btnScan.disabled = false;
-        btnStart.innerHTML = '<span>카메라 실행 중 (상시 켜짐)</span>';
-        btnStart.classList.replace('bg-slate-900', 'bg-emerald-700');
-        setOcrStatus('대기 중', 'emerald');
-      } catch (err) {
-        setOcrStatus('카메라 권한 필요', 'rose');
-        showToast('카메라 권한이 거부되었거나 HTTPS 환경이 아닙니다.');
       }
-    }
 
-    async function setZoom(level) {
-      currentZoom = level;
-      const video = document.getElementById('cameraVideo');
-
-      document.querySelectorAll('.zoom-btn').forEach(btn => {
-        const active = parseFloat(btn.dataset.zoom) === level;
-        btn.classList.toggle('bg-white', active);
-        btn.classList.toggle('text-indigo-700', active);
-        btn.classList.toggle('font-extrabold', active);
-        btn.classList.toggle('shadow-sm', active);
-        btn.classList.toggle('text-slate-600', !active);
-        btn.classList.toggle('font-bold', !active);
-      });
-
-      const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
-      if (track && track.getCapabilities) {
-        const caps = track.getCapabilities();
-        if (caps.zoom) {
-          try {
-            const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
-            await track.applyConstraints({ advanced: [{ zoom: clamped }] });
-            usesCssZoom = false;
-            video.style.transform = '';
-            return;
-          } catch (e) {}
-        }
+      function formatNow() {
+        const d = new Date();
+        const p = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+               p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
       }
-      // 하드웨어 zoom 미지원 시 CSS transform scale + 크롭 보정
-      usesCssZoom = true;
-      video.style.transform = level === 1 ? '' : `scale(${level})`;
-    }
 
-    async function triggerAutofocus() {
-      const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
-      if (!track || !track.getCapabilities) return;
-      try {
-        const caps = track.getCapabilities();
-        if (caps.focusMode && caps.focusMode.includes('continuous')) {
-          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
-          setTimeout(() => {
-            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-          }, 300);
-          showToast('초점 재조정 완료');
-        }
-      } catch (e) {}
-    }
-
-    /**
-     * object-cover 렌더링 비율 + CSS zoom을 정확히 역계산하여
-     * 화면에 보이는 roiBox 영역과 100% 일치하는 video 원본 픽셀을 크롭 후 OCR 수행
-     */
-    async function runRoiScan() {
-      if (!cameraStream || isScanning) return;
-      if (!document.getElementById('resultModal').classList.contains('hidden')) return;
-
-      const video = document.getElementById('cameraVideo');
-      const canvas = document.getElementById('captureCanvas');
-      const roiBox = document.getElementById('roiBox');
-      if (!video.videoWidth || !video.videoHeight) return;
-
-      isScanning = true;
-      roiBox.classList.add('roi-active');
-      setOcrStatus('인식 중...', 'indigo');
-
-      try {
-        const vRect = video.getBoundingClientRect();
-        const rRect = roiBox.getBoundingClientRect();
-
-        // CSS zoom 적용 시 video.getBoundingClientRect()가 이미 scale된 크기이므로
-        // 실제 object-cover 기준 매핑 비율이 자동으로 일치함
-        const vw = video.videoWidth;
-        const vh = video.videoHeight;
-        const elW = vRect.width;
-        const elH = vRect.height;
-
-        const videoRatio = vw / vh;
-        const elRatio = elW / elH;
-
-        let renderW, renderH, offsetX, offsetY;
-        if (videoRatio > elRatio) {
-          // 가로가 잘리는 경우
-          renderH = elH;
-          renderW = elH * videoRatio;
-          offsetX = (renderW - elW) / 2;
-          offsetY = 0;
-        } else {
-          // 세로가 잘리는 경우
-          renderW = elW;
-          renderH = elW / videoRatio;
-          offsetX = 0;
-          offsetY = (renderH - elH) / 2;
-        }
-
-        const scaleX = vw / renderW;
-        const scaleY = vh / renderH;
-
-        const sx = Math.max(0, Math.floor((rRect.left - vRect.left + offsetX) * scaleX));
-        const sy = Math.max(0, Math.floor((rRect.top - vRect.top + offsetY) * scaleY));
-        const sw = Math.min(vw - sx, Math.floor(rRect.width * scaleX));
-        const sh = Math.min(vh - sy, Math.floor(rRect.height * scaleY));
-
-        if (sw <= 10 || sh <= 10) {
-          showToast('영역을 다시 맞춰주세요.');
-          return;
-        }
-
-        // 고해상도 확대로 OCR 정확도 향상
-        const upScale = Math.max(2, Math.min(3, 900 / sw));
-        canvas.width = Math.round(sw * upScale);
-        canvas.height = Math.round(sh * upScale);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-        // 그레이스케일 + 대비 강화
-        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const d = imgData.data;
-        const contrast = 1.7;
-        for (let i = 0; i < d.length; i += 4) {
-          const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          let adj = (gray - 128) * contrast + 128;
-          adj = Math.max(0, Math.min(255, adj));
-          d[i] = d[i + 1] = d[i + 2] = adj;
-        }
-        ctx.putImageData(imgData, 0, 0);
-
-        const result = await Tesseract.recognize(canvas, 'eng', {
-          tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-/'
-        });
-        const rawText = (result && result.data && result.data.text) ? result.data.text.trim() : '';
-
-        document.getElementById('lastOcrHint').classList.remove('hidden');
-        document.getElementById('lastOcrText').textContent = rawText.replace(/\s+/g, ' ').slice(0, 40) || '(인식 없음)';
-
-        const candidate = extractAssetCandidateFromOcr(rawText);
-        if (!candidate) {
-          setOcrStatus('번호 미인식', 'rose');
-          showModalNotFoundFromCamera();
-          return;
-        }
-
-        const matched = findMatchingAsset(candidate);
-        if (matched) {
-          setOcrStatus('일치 항목 발견!', 'emerald');
-          vibrate([50, 30, 50]);
-          showModalFound(matched);
-        } else {
-          setOcrStatus('리스트에 없음', 'rose');
-          showModalNotFoundFromCamera(candidate);
-        }
-      } catch (e) {
-        showToast('스캔 중 오류가 발생했습니다.');
-        setOcrStatus('대기 중', 'slate');
-      } finally {
-        isScanning = false;
-        roiBox.classList.remove('roi-active');
+      function showToast(msg) {
+        try {
+          const el = $('toast');
+          if (!el) return;
+          el.textContent = msg;
+          el.classList.remove('hidden');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            el.classList.add('hidden');
+          }, 2200);
+        } catch (e) {}
       }
-    }
 
-    function setOcrStatus(text, color) {
-      const badge = document.getElementById('ocrStatusBadge');
-      const dot = document.getElementById('ocrStatusDot');
-      badge.textContent = text;
-      const colorMap = {
-        slate: 'bg-slate-400',
-        amber: 'bg-amber-400',
-        emerald: 'bg-emerald-500',
-        indigo: 'bg-indigo-500',
-        rose: 'bg-rose-500'
-      };
-      dot.className = `w-2.5 h-2.5 rounded-full ${colorMap[color] || 'bg-slate-400'}`;
-    }
-
-    function vibrate(pattern) {
-      try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
-    }
-
-    // =========================================================================
-    // 4. 결과 팝업 모달 (Case A / B / C 정확한 규칙)
-    // =========================================================================
-    function openResultModal(html) {
-      const modal = document.getElementById('resultModal');
-      document.getElementById('resultModalCard').innerHTML = html;
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-    }
-
-    function closeResultModal() {
-      const modal = document.getElementById('resultModal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-      pendingMatchAsset = null;
-      if (cameraStream) setOcrStatus('대기 중', 'emerald');
-    }
-
-    // Case A: 리스트에서 찾음 (실물 태그 표 형식)
-    function showModalFound(asset) {
-      pendingMatchAsset = asset;
-      openResultModal(`
-        <div class="space-y-4">
-          <div class="flex items-center justify-between">
-            <span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">정상 자산 일치</span>
-            ${asset.checked ? `<span class="text-[11px] font-bold text-slate-500">이미 확인됨 (${asset.checkedAt || '-'})</span>` : ''}
-          </div>
-
-          <!-- 실물 태그와 동일한 표 구조 -->
-          <div class="overflow-x-auto rounded-lg">
-            <table class="tag-table">
-              <tbody>
-                <tr>
-                  <th>관리번호</th>
-                  <td class="font-mono font-bold text-slate-900">${escapeHtml(asset.manageNo || '-')}</td>
-                </tr>
-                <tr>
-                  <th>품&nbsp;&nbsp;&nbsp;&nbsp;명</th>
-                  <td class="font-bold text-slate-900">${escapeHtml(asset.itemName || '-')}</td>
-                </tr>
-                <tr>
-                  <th>규&nbsp;격&nbsp;명</th>
-                  <td class="text-slate-800 text-xs">${escapeHtml(asset.spec || '-')}</td>
-                </tr>
-                <tr>
-                  <th>자산번호</th>
-                  <td>
-                    <span class="asset-highlight">${escapeHtml(asset.assetNo)}</span>
-                    <div class="text-[11px] text-slate-600 font-semibold mt-1.5">
-                      사용 위치: ${escapeHtml(asset.location || '-')}
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <p class="text-[11px] text-center text-slate-500 font-medium">
-            [확인]을 누르면 현황 탭의 <strong>정상 확인</strong> 리스트에 등재됩니다.
-          </p>
-
-          <div class="grid grid-cols-2 gap-2.5">
-            <button type="button" onclick="confirmFoundAsset()" class="py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-extrabold text-sm shadow-sm transition">
-              확인
-            </button>
-            <button type="button" onclick="closeResultModal()" class="py-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 active:scale-[0.98] text-slate-800 font-extrabold text-sm transition">
-              취소
-            </button>
-          </div>
-        </div>
-      `);
-    }
-
-    window.confirmFoundAsset = function() {
-      if (pendingMatchAsset) {
-        pendingMatchAsset.checked = true;
-        pendingMatchAsset.checkedAt = formatNow();
-        saveState();
-        updateAllUI();
-        showToast(`${pendingMatchAsset.assetNo} 확인 완료 등재`);
+      function vibrate(pattern) {
+        try {
+          if (navigator.vibrate) navigator.vibrate(pattern);
+        } catch (e) {}
       }
-      closeResultModal();
-    };
 
-    // Case B: 카메라 스캔 시 리스트에 없음 OR 086/070 못 찾음
-    function showModalNotFoundFromCamera(detectedText = '') {
-      openResultModal(`
-        <div class="text-center space-y-4 py-2">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-lg font-extrabold text-slate-900">[리스트에 없습니다.]</h3>
-            <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              카메라로 086/070 번호를 찾지 못했거나<br/>등록된 리스트와 일치하지 않습니다.
-            </p>
-            ${detectedText ? `<p class="mt-2 text-xs font-mono font-bold text-slate-700 bg-slate-100 rounded-lg py-1.5 px-2.5 inline-block">${escapeHtml(detectedText)}</p>` : ''}
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick="goToManualInput()" class="py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-sm shadow-sm transition">
-              수동 입력으로 이동
-            </button>
-            <button type="button" onclick="closeResultModal()" class="py-3.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-extrabold text-sm transition">
-              다시 스캔
-            </button>
-          </div>
-        </div>
-      `);
-    }
-
-    window.goToManualInput = function() {
-      closeResultModal();
-      const input = document.getElementById('manualInput');
-      input.focus();
-      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
-
-    // Case C: 수동 입력 대조 결과 리스트에 없음 -> 불용 리스트 자동 등재
-    function showModalDisposedFromManual(rawNo) {
-      const clean = rawNo.trim().toUpperCase();
-      const exists = state.disposed.find(d => normalizeAssetNo(d.assetNo) === normalizeAssetNo(clean));
-      if (!exists) {
-        state.disposed.unshift({ assetNo: clean, detectedAt: formatNow() });
-        saveState();
-        updateAllUI();
+      // =========================================================
+      // 정규화 & 유사도 검색 (0/O, 1/I/l, 8/B, 5/6/b, 4/A)
+      // =========================================================
+      function normalizeAssetNo(str) {
+        return String(str == null ? '' : str)
+          .replace(/[^0-9A-Za-z]/g, '')
+          .replace(/[Oo]/g, '0')
+          .replace(/[Iil]/g, '1')
+          .replace(/B/g, '8')
+          .replace(/[6b]/g, '5')
+          .replace(/[Aa]/g, '4')
+          .toUpperCase();
       }
-      vibrate([120, 60, 120]);
 
-      openResultModal(`
-        <div class="text-center space-y-4 py-2">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
-            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </div>
-          <div>
-            <h3 class="text-lg font-extrabold text-rose-600 leading-snug">[리스트에 없습니다.<br/>불용된 장비입니다.]</h3>
-            <p class="mt-2 font-mono font-extrabold text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-xl py-2 px-3 inline-block">
-              ${escapeHtml(clean)}
-            </p>
-            <p class="text-xs text-slate-600 mt-2.5 leading-relaxed">
-              현황 탭의 <strong>불용 리스트</strong>에 자동 등재되었습니다.<br/>
-              기존 태그 제거 후 <strong>'불용처리 완'</strong> 포스트잇을 부착하세요.
-            </p>
-          </div>
-          <button type="button" onclick="closeResultModal()" class="w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm shadow-sm transition">
-            확인
-          </button>
-        </div>
-      `);
-    }
-
-    // 수동 입력 대조 실행
-    function handleManualCompare() {
-      const input = document.getElementById('manualInput');
-      const val = input.value.trim();
-      if (!val) {
-        showToast('자산번호를 입력하세요.');
-        input.focus();
-        return;
-      }
-      const matched = findMatchingAsset(val);
-      if (matched) {
-        showModalFound(matched);
-      } else {
-        showModalDisposedFromManual(val);
-      }
-    }
-
-    // =========================================================================
-    // 5. 데이터 저장, 엑셀 업로드, CSV 내보내기, 현황 렌더링
-    // =========================================================================
-    function saveState() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          assets: state.assets,
-          disposed: state.disposed
-        }));
-      } catch (e) {}
-    }
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.assets) && parsed.assets.length > 0) {
-            state.assets = parsed.assets;
-            state.disposed = Array.isArray(parsed.disposed) ? parsed.disposed : [];
-            return;
+      function levenshtein(a, b) {
+        if (a === b) return 0;
+        const m = a.length;
+        const n = b.length;
+        if (m === 0) return n;
+        if (n === 0) return m;
+        const dp = new Array(n + 1);
+        for (let j = 0; j <= n; j++) dp[j] = j;
+        for (let i = 1; i <= m; i++) {
+          let prev = dp[0];
+          dp[0] = i;
+          for (let j = 1; j <= n; j++) {
+            const temp = dp[j];
+            const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+            dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+            prev = temp;
           }
         }
-      } catch (e) {}
-      loadSampleData();
-    }
-
-    function loadSampleData() {
-      state.assets = SAMPLE_DATA.map(item => ({
-        ...item,
-        norm: normalizeAssetNo(item.assetNo),
-        checked: false,
-        checkedAt: null
-      }));
-      state.disposed = [];
-      saveState();
-      syncBulkTextarea();
-    }
-
-    function syncBulkTextarea() {
-      const ta = document.getElementById('bulkTextarea');
-      ta.value = state.assets
-        .map(a => [a.assetNo, a.manageNo, a.itemName, a.spec, a.location].join('\t'))
-        .join('\n');
-    }
-
-    function updateAllUI() {
-      const total = state.assets.length;
-      const checked = state.assets.filter(a => a.checked).length;
-      const unchecked = total - checked;
-      const disposed = state.disposed.length;
-      const pct = total === 0 ? 0 : Math.round((checked / total) * 100);
-
-      document.getElementById('headerBadge').textContent = `${checked} / ${total}`;
-      document.getElementById('manageCountBadge').textContent = `${total}개`;
-      document.getElementById('statTotal').textContent = total;
-      document.getElementById('statChecked').textContent = checked;
-      document.getElementById('statUnchecked').textContent = unchecked;
-      document.getElementById('statDisposed').textContent = disposed;
-      document.getElementById('statProgressPct').textContent = `${pct}%`;
-      document.getElementById('statProgressBar').style.width = `${pct}%`;
-
-      renderStatusList();
-    }
-
-    function renderStatusList() {
-      const container = document.getElementById('statusListContainer');
-      if (state.subTab === 'checked') {
-        const list = state.assets.filter(a => a.checked);
-        if (list.length === 0) {
-          container.innerHTML = `<p class="py-8 text-center text-xs text-slate-400 font-semibold">아직 확인 완료된 장비가 없습니다.</p>`;
-          return;
-        }
-        container.innerHTML = list.map(a => `
-          <div class="py-2.5 flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-mono font-bold text-xs text-emerald-700 truncate">${escapeHtml(a.assetNo)}</p>
-              <p class="text-[11px] text-slate-700 font-semibold truncate">${escapeHtml(a.itemName || '-')} · ${escapeHtml(a.location || '-')}</p>
-              <p class="text-[10px] text-slate-400">${a.checkedAt || ''}</p>
-            </div>
-            <span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">정상</span>
-          </div>
-        `).join('');
-      } else if (state.subTab === 'disposed') {
-        if (state.disposed.length === 0) {
-          container.innerHTML = `<p class="py-8 text-center text-xs text-slate-400 font-semibold">발견된 불용 장비가 없습니다.</p>`;
-          return;
-        }
-        container.innerHTML = state.disposed.map(d => `
-          <div class="py-2.5 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-mono font-bold text-xs text-rose-700 truncate">${escapeHtml(d.assetNo)}</p>
-              <p class="text-[10px] text-slate-400">발견 시각: ${d.detectedAt || ''}</p>
-            </div>
-            <span class="shrink-0 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">불용</span>
-          </div>
-        `).join('');
-      } else {
-        const list = state.assets.filter(a => !a.checked);
-        if (list.length === 0) {
-          container.innerHTML = `<p class="py-8 text-center text-xs text-emerald-600 font-bold">모든 장비 확인이 완료되었습니다!</p>`;
-          return;
-        }
-        container.innerHTML = list.map(a => `
-          <div class="py-2.5 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="font-mono font-bold text-xs text-slate-800 truncate">${escapeHtml(a.assetNo)}</p>
-              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(a.itemName || '-')} · ${escapeHtml(a.location || '-')}</p>
-            </div>
-            <span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">미확인</span>
-          </div>
-        `).join('');
-      }
-    }
-
-    function mergeImportedRows(rows) {
-      const prevMap = new Map(state.assets.map(a => [a.norm, a]));
-      const next = [];
-      const seen = new Set();
-
-      for (const r of rows) {
-        const assetNo = String(r.assetNo || '').trim();
-        if (!assetNo) continue;
-        const norm = normalizeAssetNo(assetNo);
-        if (!norm || seen.has(norm)) continue;
-        seen.add(norm);
-        const prev = prevMap.get(norm);
-        next.push({
-          assetNo,
-          norm,
-          manageNo: String(r.manageNo || '').trim(),
-          itemName: String(r.itemName || '').trim(),
-          spec: String(r.spec || '').trim(),
-          location: String(r.location || '').trim(),
-          checked: prev ? prev.checked : false,
-          checkedAt: prev ? prev.checkedAt : null
-        });
+        return dp[n];
       }
 
-      if (next.length === 0) {
-        showToast('유효한 자산번호 행을 찾지 못했습니다.');
-        return;
+      function extractOcrCandidate(rawText) {
+        if (!rawText) return '';
+        const cleaned = rawText.replace(/\s+/g, '');
+        const rawMatch = cleaned.match(/(086|070)[0-9A-Za-z]{6,20}U?/i);
+        if (rawMatch) return rawMatch[0].toUpperCase();
+
+        const normAll = normalizeAssetNo(cleaned);
+        const normMatch = normAll.match(/(086|070)[0-9A-Z]{6,20}U?/);
+        if (normMatch) return normMatch[0];
+
+        return '';
       }
 
-      state.assets = next;
-      saveState();
-      syncBulkTextarea();
-      updateAllUI();
-      showToast(`총 ${next.length}개 자산이 저장되었습니다.`);
-    }
+      function findAsset(query, allowSubstring) {
+        const q = normalizeAssetNo(query);
+        if (!q) return null;
 
-    function handleExcelUpload(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => {
+        // 1. 정확 일치
+        const exact = assets.find(function (a) { return a.norm === q; });
+        if (exact) return exact;
+
+        // 2. 편집 거리 <= 2 유사 일치
+        let best = null;
+        let bestDist = 3;
+        for (let i = 0; i < assets.length; i++) {
+          const d = levenshtein(q, assets[i].norm);
+          if (d < bestDist) {
+            bestDist = d;
+            best = assets[i];
+          }
+        }
+        if (best) return best;
+
+        // 3. 수동 입력 시 부분 일치 허용
+        if (allowSubstring && q.length >= 4) {
+          return assets.find(function (a) { return a.norm.includes(q); }) || null;
+        }
+        return null;
+      }
+
+      // =========================================================
+      // 저장소 관리
+      // =========================================================
+      function saveData() {
         try {
-          const data = new Uint8Array(ev.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-          const sheet = workbook.Sheets[workbook.SheetNames[0]];
-          const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-
-          const rows = json.map(row => {
-            const pick = keys => {
-              for (const k of Object.keys(row)) {
-                const nk = k.replace(/\s+/g, '');
-                if (keys.some(target => nk.includes(target))) return row[k];
-              }
-              return '';
-            };
-            return {
-              assetNo: pick(['자산번호', '자산코드', 'asset']),
-              manageNo: pick(['관리번호', 'manage']),
-              itemName: pick(['품명', '물품명', 'item']),
-              spec: pick(['규격명', '규격', 'spec']),
-              location: pick(['사용위치', '위치', '설치장소', 'location'])
-            };
-          });
-          mergeImportedRows(rows);
-        } catch (err) {
-          showToast('엑셀 파일을 읽는 중 오류가 발생했습니다.');
-        } finally {
-          e.target.value = '';
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    function handleBulkSave() {
-      const raw = document.getElementById('bulkTextarea').value.trim();
-      if (!raw) {
-        showToast('입력된 내용이 없습니다.');
-        return;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ assets: assets, disposed: disposed }));
+        } catch (e) {}
       }
-      const lines = raw.split(/\r?\n/).filter(l => l.trim());
-      const rows = lines.map(line => {
-        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
-        return {
-          assetNo: cols[0] || '',
-          manageNo: cols[1] || '',
-          itemName: cols[2] || '',
-          spec: cols[3] || '',
-          location: cols.slice(4).join(' ') || ''
-        };
-      });
-      mergeImportedRows(rows);
-    }
 
-    function exportCsv() {
-      const header = '구분,자산번호,관리번호,품명,규격명,사용위치,확인시각\n';
-      const esc = v => `"${String(v || '').replace(/"/g, '""')}"`;
-
-      const assetRows = state.assets.map(a =>
-        [a.checked ? '정상확인' : '미확인', a.assetNo, a.manageNo, a.itemName, a.spec, a.location, a.checkedAt || ''].map(esc).join(',')
-      );
-      const disposedRows = state.disposed.map(d =>
-        ['불용발견', d.assetNo, '', '', '', '', d.detectedAt || ''].map(esc).join(',')
-      );
-
-      const blob = new Blob(['\uFEFF' + header + [...assetRows, ...disposedRows].join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `장비전수조사_결과_${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('CSV 파일을 다운로드합니다.');
-    }
-
-    function formatNow() {
-      const d = new Date();
-      const p = n => String(n).padStart(2, '0');
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-    }
-
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-    }
-
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('hidden');
-      clearTimeout(t._timer);
-      t._timer = setTimeout(() => t.classList.add('hidden'), 2400);
-    }
-
-    // =========================================================================
-    // 6. 초기화 및 이벤트 바인딩
-    // =========================================================================
-    function init() {
-      loadState();
-      syncBulkTextarea();
-      updateAllUI();
-
-      // 메인 탭 전환
-      document.querySelectorAll('.nav-tab').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const target = btn.dataset.tab;
-          ['scan', 'status', 'list'].forEach(t => {
-            document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== target);
-          });
-          document.querySelectorAll('.nav-tab').forEach(b => {
-            const active = b.dataset.tab === target;
-            b.classList.toggle('text-indigo-600', active);
-            b.classList.toggle('font-extrabold', active);
-            b.classList.toggle('text-slate-500', !active);
-            b.classList.toggle('font-semibold', !active);
-          });
-          if (target === 'status') updateAllUI();
+      function loadSamples() {
+        assets = SAMPLE_ASSETS.map(function (item) {
+          return {
+            assetNo: item.assetNo,
+            norm: normalizeAssetNo(item.assetNo),
+            manageNo: item.manageNo,
+            itemName: item.itemName,
+            spec: item.spec,
+            location: item.location,
+            checked: false,
+            checkedAt: ''
+          };
         });
-      });
+        disposed = [];
+        saveData();
+        syncTextarea();
+      }
 
-      // 현황 서브탭
-      document.querySelectorAll('.status-subtab').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.subTab = btn.dataset.subtab;
-          document.querySelectorAll('.status-subtab').forEach(b => {
-            const active = b.dataset.subtab === state.subTab;
-            b.classList.toggle('bg-white', active);
-            b.classList.toggle('shadow-sm', active);
-            b.classList.toggle('text-emerald-700', active && state.subTab === 'checked');
-            b.classList.toggle('text-rose-700', active && state.subTab === 'disposed');
-            b.classList.toggle('text-amber-700', active && state.subTab === 'unchecked');
-            b.classList.toggle('text-slate-600', !active);
-          });
-          renderStatusList();
+      function loadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.assets) && parsed.assets.length > 0) {
+              assets = parsed.assets;
+              disposed = Array.isArray(parsed.disposed) ? parsed.disposed : [];
+              syncTextarea();
+              return;
+            }
+          }
+        } catch (e) {}
+        loadSamples();
+      }
+
+      function syncTextarea() {
+        try {
+          const ta = $('bulkTextarea');
+          if (!ta) return;
+          ta.value = assets.map(function (a) {
+            return [a.assetNo, a.manageNo, a.itemName, a.spec, a.location].join('\t');
+          }).join('\n');
+        } catch (e) {}
+      }
+
+      // =========================================================
+      // UI 렌더링
+      // =========================================================
+      function updateUI() {
+        const total = assets.length;
+        const checkedCount = assets.filter(function (a) { return a.checked; }).length;
+        const disposedCount = disposed.length;
+        const uncheckedCount = total - checkedCount;
+
+        if ($('headerProgressBadge')) $('headerProgressBadge').textContent = '확인 ' + checkedCount + ' / ' + total;
+        if ($('listCountBadge')) $('listCountBadge').textContent = total + '개';
+        if ($('statTotal')) $('statTotal').textContent = total;
+        if ($('statChecked')) $('statChecked').textContent = checkedCount;
+        if ($('statDisposed')) $('statDisposed').textContent = disposedCount;
+        if ($('statUnchecked')) $('statUnchecked').textContent = uncheckedCount;
+
+        renderStatusList();
+      }
+
+      function renderStatusList() {
+        const container = $('statusListContainer');
+        if (!container) return;
+
+        if (currentSubTab === 'checked') {
+          const list = assets.filter(function (a) { return a.checked; });
+          if (list.length === 0) {
+            container.innerHTML = '<p class="py-8 text-center text-xs text-slate-400 font-bold">정상 확인된 장비가 없습니다.</p>';
+            return;
+          }
+          container.innerHTML = list.map(function (a) {
+            return (
+              '<div class="py-2.5 flex items-start justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="font-mono font-bold text-xs text-emerald-700 truncate">' + escapeHtml(a.assetNo) + '</div>' +
+                  '<div class="text-[11px] font-semibold text-slate-700 truncate">' + escapeHtml(a.itemName || '-') + ' · ' + escapeHtml(a.location || '-') + '</div>' +
+                  '<div class="text-[10px] text-slate-400">' + escapeHtml(a.checkedAt) + '</div>' +
+                '</div>' +
+                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">정상</span>' +
+              '</div>'
+            );
+          }).join('');
+        } else if (currentSubTab === 'disposed') {
+          if (disposed.length === 0) {
+            container.innerHTML = '<p class="py-8 text-center text-xs text-slate-400 font-bold">불용 리스트가 비어 있습니다.</p>';
+            return;
+          }
+          container.innerHTML = disposed.map(function (d) {
+            return (
+              '<div class="py-2.5 flex items-center justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="font-mono font-bold text-xs text-rose-700 truncate">' + escapeHtml(d.assetNo) + '</div>' +
+                  '<div class="text-[10px] text-slate-400">' + escapeHtml(d.detectedAt) + '</div>' +
+                '</div>' +
+                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">불용</span>' +
+              '</div>'
+            );
+          }).join('');
+        } else {
+          const list = assets.filter(function (a) { return !a.checked; });
+          if (list.length === 0) {
+            container.innerHTML = '<p class="py-8 text-center text-xs text-emerald-600 font-bold">모든 장비가 확인되었습니다!</p>';
+            return;
+          }
+          container.innerHTML = list.map(function (a) {
+            return (
+              '<div class="py-2.5 flex items-center justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="font-mono font-bold text-xs text-slate-800 truncate">' + escapeHtml(a.assetNo) + '</div>' +
+                  '<div class="text-[11px] text-slate-500 truncate">' + escapeHtml(a.itemName || '-') + ' · ' + escapeHtml(a.location || '-') + '</div>' +
+                '</div>' +
+                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">미확인</span>' +
+              '</div>'
+            );
+          }).join('');
+        }
+      }
+
+      // =========================================================
+      // 모달 관리
+      // =========================================================
+      function openModal(html) {
+        const modal = $('resultModal');
+        const body = $('resultModalBody');
+        body.innerHTML = html;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeModal() {
+        const modal = $('resultModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        pendingAsset = null;
+      }
+
+      function showFoundModal(asset) {
+        pendingAsset = asset;
+        openModal(
+          '<div class="space-y-4">' +
+            '<div class="flex items-center justify-between">' +
+              '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">정상 자산</span>' +
+              (asset.checked ? '<span class="text-[11px] font-bold text-slate-500">기확인 (' + escapeHtml(asset.checkedAt) + ')</span>' : '') +
+            '</div>' +
+            '<div class="overflow-x-auto">' +
+              '<table class="tag-table">' +
+                '<tbody>' +
+                  '<tr><th>관리번호</th><td class="font-mono font-bold text-slate-900">' + escapeHtml(asset.manageNo || '-') + '</td></tr>' +
+                  '<tr><th>품 명</th><td class="font-bold text-slate-900">' + escapeHtml(asset.itemName || '-') + '</td></tr>' +
+                  '<tr><th>규 격 명</th><td class="text-xs text-slate-800">' + escapeHtml(asset.spec || '-') + '</td></tr>' +
+                  '<tr><th>자산번호</th><td>' +
+                    '<span class="asset-highlight">' + escapeHtml(asset.assetNo) + '</span>' +
+                    '<div class="text-[11px] font-semibold text-slate-600 mt-1.5">사용 위치 (' + escapeHtml(asset.location || '-') + ')</div>' +
+                  '</td></tr>' +
+                '</tbody>' +
+              '</table>' +
+            '</div>' +
+            '<div class="grid grid-cols-2 gap-2.5">' +
+              '<button type="button" id="modalBtnConfirm" class="py-3.5 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white font-extrabold text-sm shadow-sm">확인</button>' +
+              '<button type="button" id="modalBtnCancel" class="py-3.5 rounded-xl bg-slate-200 active:bg-slate-300 text-slate-800 font-extrabold text-sm">취소</button>' +
+            '</div>' +
+          '</div>'
+        );
+
+        $('modalBtnConfirm').addEventListener('click', function () {
+          if (pendingAsset) {
+            pendingAsset.checked = true;
+            pendingAsset.checkedAt = formatNow();
+            saveData();
+            updateUI();
+            showToast('정상 확인 리스트에 등재되었습니다.');
+          }
+          closeModal();
         });
-      });
+        $('modalBtnCancel').addEventListener('click', closeModal);
+      }
 
-      // 수동 입력
-      const manualInput = document.getElementById('manualInput');
-      const btnClearManual = document.getElementById('btnClearManual');
-      manualInput.addEventListener('input', () => {
-        btnClearManual.classList.toggle('hidden', !manualInput.value);
-        btnClearManual.classList.toggle('flex', Boolean(manualInput.value));
-      });
-      btnClearManual.addEventListener('click', () => {
-        manualInput.value = '';
-        btnClearManual.classList.add('hidden');
-        btnClearManual.classList.remove('flex');
-        manualInput.focus();
-      });
-      document.getElementById('btnManualCompare').addEventListener('click', handleManualCompare);
-      manualInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter') handleManualCompare();
-      });
+      function showCameraNotFoundModal(candidateText) {
+        openModal(
+          '<div class="text-center space-y-4 py-2">' +
+            '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-extrabold text-xl">!</div>' +
+            '<div class="space-y-1.5">' +
+              '<h3 class="text-lg font-extrabold text-slate-900">[리스트에 없습니다.]</h3>' +
+              (candidateText ? '<p class="text-xs font-mono font-bold text-slate-700 bg-slate-100 rounded-lg py-1 px-2.5 inline-block">' + escapeHtml(candidateText) + '</p>' : '') +
+            '</div>' +
+            '<button type="button" id="modalBtnToManual" class="w-full py-3.5 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm shadow-sm">수동 입력으로 이동</button>' +
+          '</div>'
+        );
 
-      // 카메라 / 스캔 / 자동 스캔
-      document.getElementById('btnStartCamera').addEventListener('click', startCamera);
-      document.getElementById('btnScanNow').addEventListener('click', () => runRoiScan(false));
-      document.getElementById('autoScanToggle').addEventListener('change', e => {
-        if (e.target.checked) {
-      // 카메라 / 스캔 / 줌 / 터치 포커스
-      document.getElementById('btnStartCamera').addEventListener('click', startCamera);
-      document.getElementById('btnScanNow').addEventListener('click', runRoiScan);
-      document.querySelectorAll('.zoom-btn').forEach(btn => {
-        btn.addEventListener('click', () => setZoom(parseFloat(btn.dataset.zoom)));
-      });
-      document.getElementById('viewfinder').addEventListener('click', () => {
-        if (cameraStream) triggerAutofocus();
-      });
+        $('modalBtnToManual').addEventListener('click', function () {
+          closeModal();
+          const input = $('manualInput');
+          if (input) {
+            input.focus();
+            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      }
 
-      // 리스트 관리
-      document.getElementById('excelFileInput').addEventListener('change', handleExcelUpload);
-      document.getElementById('btnSaveBulk').addEventListener('click', handleBulkSave);
-      document.getElementById('btnLoadSamples').addEventListener('click', () => {
-        loadSampleData();
-        updateAllUI();
-        showToast('샘플 데이터가 복원되었습니다.');
-      });
+      function showManualDisposedModal(rawNo) {
+        const clean = rawNo.trim().toUpperCase();
+        const norm = normalizeAssetNo(clean);
+        if (!disposed.some(function (d) { return normalizeAssetNo(d.assetNo) === norm; })) {
+          disposed.unshift({ assetNo: clean, detectedAt: formatNow() });
+          saveData();
+          updateUI();
+        }
+        vibrate([100, 50, 100]);
 
-      // 현황 내보내기 & 초기화
-      document.getElementById('btnExportCsv').addEventListener('click', exportCsv);
-      document.getElementById('btnResetStatus').addEventListener('click', () => {
-        document.getElementById('confirmModal').classList.remove('hidden');
-        document.getElementById('confirmModal').classList.add('flex');
-      });
-      document.getElementById('btnCancelReset').addEventListener('click', () => {
-        document.getElementById('confirmModal').classList.add('hidden');
-        document.getElementById('confirmModal').classList.remove('flex');
-      });
-      document.getElementById('btnDoReset').addEventListener('click', () => {
-        state.assets.forEach(a => { a.checked = false; a.checkedAt = null; });
-        state.disposed = [];
-        saveState();
-        updateAllUI();
-        document.getElementById('confirmModal').classList.add('hidden');
-        document.getElementById('confirmModal').classList.remove('flex');
-        showToast('현황이 초기화되었습니다.');
-      });
-    }
+        openModal(
+          '<div class="text-center space-y-4 py-2">' +
+            '<div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center font-extrabold text-xl">✕</div>' +
+            '<div class="space-y-2">' +
+              '<h3 class="text-lg font-extrabold text-rose-600 leading-snug">[리스트에 없습니다.<br/>불용된 장비입니다.]</h3>' +
+              '<div class="font-mono font-extrabold text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-xl py-2 px-3 inline-block">' + escapeHtml(clean) + '</div>' +
+              '<p class="text-xs text-slate-600">현황 탭의 <strong>불용 리스트</strong>에 자동 등록되었습니다.</p>' +
+            '</div>' +
+            '<button type="button" id="modalBtnDisposedOk" class="w-full py-3.5 rounded-xl bg-rose-600 active:bg-rose-700 text-white font-extrabold text-sm shadow-sm">확인</button>' +
+          '</div>'
+        );
 
-    window.addEventListener('DOMContentLoaded', init);
+        $('modalBtnDisposedOk').addEventListener('click', closeModal);
+      }
+
+      // =========================================================
+      // 수동 조회
+      // =========================================================
+      function handleManualSearch() {
+        const input = $('manualInput');
+        const val = input ? input.value.trim() : '';
+        if (!val) {
+          showToast('자산번호를 입력해주세요.');
+          if (input) input.focus();
+          return;
+        }
+        const matched = findAsset(val, true);
+        if (matched) {
+          showFoundModal(matched);
+        } else {
+          showManualDisposedModal(val);
+        }
+      }
+
+      // =========================================================
+      // 카메라, 줌, 터치 포커스 & ROI OCR
+      // =========================================================
+      async function startCamera() {
+        const statusLine = $('ocrStatusLine');
+        if (cameraStream) {
+          showToast('카메라가 실행 중입니다.');
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          statusLine.textContent = '이 브라우저는 카메라를 지원하지 않습니다. (HTTPS 필요)';
+          showToast('HTTPS 환경에서 접속해주세요.');
+          return;
+        }
+        try {
+          statusLine.textContent = '카메라 권한 요청 중...';
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            },
+            audio: false
+          });
+          const video = $('cameraVideo');
+          video.srcObject = cameraStream;
+          await video.play();
+          video.classList.remove('hidden');
+          $('cameraPlaceholder').classList.add('hidden');
+          $('roiOverlay').classList.remove('hidden');
+          $('btnScan').disabled = false;
+          $('btnStartCamera').textContent = '카메라 실행 중';
+          $('btnStartCamera').classList.replace('bg-slate-900', 'bg-emerald-700');
+          statusLine.textContent = '준비됨';
+        } catch (err) {
+          $('cameraPlaceholderText').textContent = '카메라 권한이 거부되었거나 사용할 수 없습니다.';
+          statusLine.textContent = '카메라 권한 확인 필요';
+          showToast('카메라 권한을 허용해주세요.');
+        }
+      }
+
+      async function applyZoom(level) {
+        document.querySelectorAll('.zoom-btn').forEach(function (btn) {
+          const active = parseFloat(btn.getAttribute('data-zoom')) === level;
+          btn.classList.toggle('bg-white', active);
+          btn.classList.toggle('text-indigo-700', active);
+          btn.classList.toggle('font-extrabold', active);
+          btn.classList.toggle('shadow-sm', active);
+          btn.classList.toggle('text-slate-600', !active);
+          btn.classList.toggle('font-bold', !active);
+        });
+
+        const video = $('cameraVideo');
+        const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
+        if (track && track.getCapabilities) {
+          try {
+            const caps = track.getCapabilities();
+            if (caps.zoom) {
+              const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
+              await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+              video.style.transform = '';
+              return;
+            }
+          } catch (e) {}
+        }
+        video.style.transform = level === 1 ? '' : 'scale(' + level + ')';
+      }
+
+      async function triggerFocus(ev) {
+        const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
+        if (!track || !track.getCapabilities) return;
+        try {
+          const caps = track.getCapabilities();
+          const adv = {};
+          if (caps.focusMode && caps.focusMode.includes('continuous')) {
+            adv.focusMode = 'single-shot';
+          }
+          if (caps.pointsOfInterest) {
+            const rect = $('viewfinder').getBoundingClientRect();
+            adv.pointsOfInterest = [{
+              x: (ev.clientX - rect.left) / rect.width,
+              y: (ev.clientY - rect.top) / rect.height
+            }];
+          }
+          if (Object.keys(adv).length > 0) {
+            await track.applyConstraints({ advanced: [adv] });
+            setTimeout(function () {
+              if (caps.focusMode && caps.focusMode.includes('continuous')) {
+                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
+              }
+            }, 350);
+          }
+        } catch (e) {}
+      }
+
+      async function runScan() {
+        const statusLine = $('ocrStatusLine');
+        if (!cameraStream || isScanning) return;
+        if (typeof window.Tesseract === 'undefined') {
+          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 눌러주세요.';
+          showToast('OCR 엔진이 아직 준비되지 않았습니다.');
+          return;
+        }
+
+        const video = $('cameraVideo');
+        const roiBox = $('roiBox');
+        const canvas = $('captureCanvas');
+        if (!video.videoWidth || !video.videoHeight) return;
+
+        isScanning = true;
+        statusLine.textContent = '인식 중...';
+
+        try {
+          // object-cover 렌더링 영역과 실제 비디오 원본 픽셀 매핑
+          const vRect = video.getBoundingClientRect();
+          const rRect = roiBox.getBoundingClientRect();
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          const elW = vRect.width;
+          const elH = vRect.height;
+
+          const videoRatio = vw / vh;
+          const elRatio = elW / elH;
+          let renderW, renderH, offsetX, offsetY;
+
+          if (videoRatio > elRatio) {
+            renderH = elH;
+            renderW = elH * videoRatio;
+            offsetX = (renderW - elW) / 2;
+            offsetY = 0;
+          } else {
+            renderW = elW;
+            renderH = elW / videoRatio;
+            offsetX = 0;
+            offsetY = (renderH - elH) / 2;
+          }
+
+          const scaleX = vw / renderW;
+          const scaleY = vh / renderH;
+          const sx = Math.max(0, Math.floor((rRect.left - vRect.left + offsetX) * scaleX));
+          const sy = Math.max(0, Math.floor((rRect.top - vRect.top + offsetY) * scaleY));
+          const sw = Math.min(vw - sx, Math.floor(rRect.width * scaleX));
+          const sh = Math.min(vh - sy, Math.floor(rRect.height * scaleY));
+
+          if (sw <= 10 || sh <= 10) {
+            statusLine.textContent = '영역을 다시 맞춰주세요.';
+            return;
+          }
+
+          const up = Math.max(2, Math.min(3, 960 / sw));
+          canvas.width = Math.round(sw * up);
+          canvas.height = Math.round(sh * up);
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+          // 그레이스케일 + 대비 강화
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const d = img.data;
+          const contrast = 1.65;
+          for (let i = 0; i < d.length; i += 4) {
+            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            const adj = Math.max(0, Math.min(255, (g - 128) * contrast + 128));
+            d[i] = d[i + 1] = d[i + 2] = adj;
+          }
+          ctx.putImageData(img, 0, 0);
+
+          const res = await window.Tesseract.recognize(canvas, 'eng', {
+            tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-/'
+          });
+          const rawText = res && res.data && res.data.text ? res.data.text.trim() : '';
+          const candidate = extractOcrCandidate(rawText);
+
+          if (!candidate) {
+            statusLine.textContent = '번호를 찾지 못했습니다.';
+            showCameraNotFoundModal('');
+            return;
+          }
+
+          const matched = findAsset(candidate, false);
+          if (matched) {
+            statusLine.textContent = '일치 항목 발견';
+            vibrate([40, 30, 40]);
+            showFoundModal(matched);
+          } else {
+            statusLine.textContent = '리스트에 없음';
+            showCameraNotFoundModal(candidate);
+          }
+        } catch (err) {
+          statusLine.textContent = '인식 오류: 다시 시도해주세요.';
+        } finally {
+          isScanning = false;
+        }
+      }
+
+      // =========================================================
+      // 파일 업로드 / 붙여넣기 / CSV 내보내기
+      // =========================================================
+      function mergeRows(rows) {
+        const prevMap = new Map(assets.map(function (a) { return [a.norm, a]; }));
+        const next = [];
+        const seen = new Set();
+
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          const assetNo = String(r.assetNo || '').trim();
+          if (!assetNo) continue;
+          const norm = normalizeAssetNo(assetNo);
+          if (!norm || seen.has(norm)) continue;
+          seen.add(norm);
+          const prev = prevMap.get(norm);
+          next.push({
+            assetNo: assetNo,
+            norm: norm,
+            manageNo: String(r.manageNo || '').trim(),
+            itemName: String(r.itemName || '').trim(),
+            spec: String(r.spec || '').trim(),
+            location: String(r.location || '').trim(),
+            checked: prev ? prev.checked : false,
+            checkedAt: prev ? prev.checkedAt : ''
+          });
+        }
+
+        if (next.length === 0) {
+          showToast('유효한 자산번호를 찾지 못했습니다.');
+          return;
+        }
+        assets = next;
+        saveData();
+        syncTextarea();
+        updateUI();
+        showToast(next.length + '개 자산 리스트가 적용되었습니다.');
+      }
+
+      function handleFileUpload(ev) {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const isCsv = file.name.toLowerCase().endsWith('.csv');
+
+        if (!isCsv && typeof window.XLSX !== 'undefined') {
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            try {
+              const data = new Uint8Array(e.target.result);
+              const wb = window.XLSX.read(data, { type: 'array' });
+              const sheet = wb.Sheets[wb.SheetNames[0]];
+              const json = window.XLSX.utils.sheet_to_json(sheet, { defval: '' });
+              const rows = json.map(function (row) {
+                const pick = function (keys) {
+                  const ks = Object.keys(row);
+                  for (let i = 0; i < ks.length; i++) {
+                    const nk = ks[i].replace(/\s+/g, '');
+                    if (keys.some(function (t) { return nk.includes(t); })) return row[ks[i]];
+                  }
+                  return '';
+                };
+                return {
+                  assetNo: pick(['자산번호', '자산코드', 'asset']),
+                  manageNo: pick(['관리번호', 'manage']),
+                  itemName: pick(['품명', '물품명', 'item']),
+                  spec: pick(['규격명', '규격', 'spec']),
+                  location: pick(['사용위치', '위치', 'location'])
+                };
+              });
+              mergeRows(rows);
+            } catch (err) {
+              showToast('엑셀 파일을 읽지 못했습니다.');
+            } finally {
+              ev.target.value = '';
+            }
+          };
+          reader.readAsArrayBuffer(file);
+        } else {
+          // CSV 폴백 파서 (SheetJS 없어도 동작)
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            try {
+              const text = String(e.target.result || '');
+              parseTextLines(text, true);
+            } catch (err) {
+              showToast('CSV 파일을 읽지 못했습니다.');
+            } finally {
+              ev.target.value = '';
+            }
+          };
+          reader.readAsText(file, 'utf-8');
+        }
+      }
+
+      function parseTextLines(text, skipHeaderIfMatched) {
+        const lines = text.split(/\r?\n/).filter(function (l) { return l.trim().length > 0; });
+        const rows = [];
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i].trim();
+          const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+          if (i === 0 && skipHeaderIfMatched && cols[0].replace(/\s+/g, '').includes('자산번호')) {
+            continue;
+          }
+          rows.push({
+            assetNo: cols[0] || '',
+            manageNo: cols[1] || '',
+            itemName: cols[2] || '',
+            spec: cols[3] || '',
+            location: cols.slice(4).join(' ') || ''
+          });
+        }
+        mergeRows(rows);
+      }
+
+      function exportCsv() {
+        const header = '구분,자산번호,관리번호,품명,규격명,사용위치,확인시각\n';
+        const esc = function (v) { return '"' + String(v || '').replace(/"/g, '""') + '"'; };
+        const aRows = assets.map(function (a) {
+          return [a.checked ? '정상확인' : '미확인', a.assetNo, a.manageNo, a.itemName, a.spec, a.location, a.checkedAt].map(esc).join(',');
+        });
+        const dRows = disposed.map(function (d) {
+          return ['불용발견', d.assetNo, '', '', '', '', d.detectedAt].map(esc).join(',');
+        });
+        const blob = new Blob(['\uFEFF' + header + aRows.concat(dRows).join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '장비전수조사_' + new Date().toISOString().slice(0, 10) + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('CSV 파일을 다운로드합니다.');
+      }
+
+      // =========================================================
+      // 안전한 초기화 (DOMContentLoaded + try-catch)
+      // =========================================================
+      function init() {
+        try { loadData(); } catch (e) {}
+        try { updateUI(); } catch (e) {}
+
+        // 메인 탭 전환
+        try {
+          document.querySelectorAll('.nav-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const target = btn.getAttribute('data-tab');
+              ['scan', 'status', 'list'].forEach(function (id) {
+                const sec = $('tab-' + id);
+                if (sec) sec.classList.toggle('hidden', id !== target);
+              });
+              document.querySelectorAll('.nav-btn').forEach(function (b) {
+                const active = b.getAttribute('data-tab') === target;
+                b.classList.toggle('text-indigo-600', active);
+                b.classList.toggle('font-extrabold', active);
+                b.classList.toggle('text-slate-500', !active);
+                b.classList.toggle('font-semibold', !active);
+              });
+              if (target === 'status') updateUI();
+            });
+          });
+        } catch (e) {}
+
+        // 현황 서브 탭
+        try {
+          document.querySelectorAll('.subtab-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              currentSubTab = btn.getAttribute('data-subtab');
+              document.querySelectorAll('.subtab-btn').forEach(function (b) {
+                const active = b.getAttribute('data-subtab') === currentSubTab;
+                b.classList.toggle('bg-white', active);
+                b.classList.toggle('shadow-sm', active);
+                b.classList.toggle('font-extrabold', active);
+                b.classList.toggle('text-emerald-700', active && currentSubTab === 'checked');
+                b.classList.toggle('text-rose-700', active && currentSubTab === 'disposed');
+                b.classList.toggle('text-amber-700', active && currentSubTab === 'unchecked');
+                b.classList.toggle('text-slate-600', !active);
+                b.classList.toggle('font-bold', !active);
+              });
+              renderStatusList();
+            });
+          });
+        } catch (e) {}
+
+        // 수동 조회
+        try {
+          $('btnManualSearch').addEventListener('click', handleManualSearch);
+          $('manualInput').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') handleManualSearch();
+          });
+        } catch (e) {}
+
+        // 카메라 & 줌 & 포커스 & 스캔
+        try {
+          $('btnStartCamera').addEventListener('click', startCamera);
+          $('btnScan').addEventListener('click', runScan);
+          document.querySelectorAll('.zoom-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              applyZoom(parseFloat(btn.getAttribute('data-zoom')));
+            });
+          });
+          $('viewfinder').addEventListener('click', triggerFocus);
+        } catch (e) {}
+
+        // 현황 CSV / 초기화
+        try {
+          $('btnExportCsv').addEventListener('click', exportCsv);
+          $('btnOpenReset').addEventListener('click', function () {
+            $('resetModal').classList.remove('hidden');
+            $('resetModal').classList.add('flex');
+          });
+          $('btnCancelReset').addEventListener('click', function () {
+            $('resetModal').classList.add('hidden');
+            $('resetModal').classList.remove('flex');
+          });
+          $('btnConfirmReset').addEventListener('click', function () {
+            assets.forEach(function (a) { a.checked = false; a.checkedAt = ''; });
+            disposed = [];
+            saveData();
+            updateUI();
+            $('resetModal').classList.add('hidden');
+            $('resetModal').classList.remove('flex');
+            showToast('기록이 초기화되었습니다.');
+          });
+        } catch (e) {}
+
+        // 리스트 관리
+        try {
+          $('fileInput').addEventListener('change', handleFileUpload);
+          $('btnApplyBulk').addEventListener('click', function () {
+            const val = $('bulkTextarea').value.trim();
+            if (!val) {
+              showToast('입력된 내용이 없습니다.');
+              return;
+            }
+            parseTextLines(val, true);
+          });
+          $('btnRestoreSamples').addEventListener('click', function () {
+            loadSamples();
+            updateUI();
+            showToast('샘플 5개가 복원되었습니다.');
+          });
+        } catch (e) {}
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
   </script>
 </body>
 </html>
