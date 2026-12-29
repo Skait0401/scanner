@@ -3,310 +3,948 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>장비 전수 조사</title>
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & Noto Sans KR -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Optional CDNs (앱 초기화/버튼 동작은 이 스크립트 로딩 실패와 무관하게 100% 작동) -->
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <title>연구실 장비 전수 조사 OCR 판별기</title>
+  <!-- 외부 OCR 및 엑셀 라이브러리 (defer로 비동기 로딩, 실패해도 기본 기능 100% 작동) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #4f46e5;
+      --primary-active: #4338ca;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --success: #059669;
+      --success-bg: #ecfdf5;
+      --warn: #d97706;
+      --yellow-hl: #fde047;
       --sat: env(safe-area-inset-top, 0px);
       --sab: env(safe-area-inset-bottom, 0px);
     }
-    html, body {
-      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+
+    *, *::before, *::after {
+      box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
-      overscroll-behavior-y: contain;
     }
-    body {
-      padding-top: var(--sat);
-      padding-bottom: calc(var(--sab) + 4.5rem);
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #e2e8f0;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      touch-action: manipulation;
+      overscroll-behavior: none;
     }
-    .safe-bottom {
-      padding-bottom: var(--sab);
-    }
-    /* 모든 비대화형 오버레이는 터치를 절대 가로채지 않음 */
+
     .no-pointer {
       pointer-events: none !important;
     }
-    /* 실물 정부/대학 자산 태그 표 UI */
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 최상위 고정 앱 래퍼 */
+    .app-shell {
+      width: 100%;
+      max-width: 448px;
+      height: 100dvh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+      box-shadow: 0 0 24px rgba(15, 23, 42, 0.08);
+    }
+
+    /* 상단 헤더 */
+    .app-header {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: calc(10px + var(--sat)) 14px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-badge {
+      flex-shrink: 0;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--primary);
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    /* 토스트 */
+    .toast {
+      position: fixed;
+      top: calc(62px + var(--sat));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 90;
+      max-width: 88vw;
+      background: rgba(15, 23, 42, 0.94);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    /* 메인 영역 */
+    .app-main {
+      flex: 1;
+      min-height: 0;
+      padding: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .tab-panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .tab-panel.scrollable {
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 10px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    /* 스캔 탭: 상단 수동 입력 */
+    .manual-card {
+      flex-shrink: 0;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 800;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+
+    .manual-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .manual-input {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--text);
+      outline: none;
+    }
+
+    .manual-input:focus {
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.06s ease, opacity 0.15s ease;
+      user-select: none;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-dark {
+      background: #1e293b;
+      color: #fff;
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-ghost {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+
+    .btn-search {
+      padding: 0 18px;
+      font-size: 14px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* 스캔 탭: 중단 카메라 카드 */
+    .camera-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      overflow: hidden;
+    }
+
+    .viewfinder {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #020617;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .camera-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      transition: transform 0.15s ease;
+    }
+
+    /* 텍스트 없는 정중앙 가로형 ROI 박스 */
+    .roi-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .roi-box {
+      position: relative;
+      width: 86%;
+      height: 22%;
+      border: 1.5px solid #fde047;
+      border-radius: 4px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);
+    }
+
+    .roi-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: #fde047;
+      border-style: solid;
+      border-width: 0;
+    }
+
+    .roi-corner.tl { top: -1px; left: -1px; border-top-width: 3px; border-left-width: 3px; }
+    .roi-corner.tr { top: -1px; right: -1px; border-top-width: 3px; border-right-width: 3px; }
+    .roi-corner.bl { bottom: -1px; left: -1px; border-bottom-width: 3px; border-left-width: 3px; }
+    .roi-corner.br { bottom: -1px; right: -1px; border-bottom-width: 3px; border-right-width: 3px; }
+
+    /* 우측 상단 줌 컨트롤 */
+    .zoom-group {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 15;
+      display: flex;
+      gap: 4px;
+      background: rgba(15, 23, 42, 0.65);
+      padding: 4px;
+      border-radius: 10px;
+      backdrop-filter: blur(4px);
+    }
+
+    .zoom-btn {
+      border: none;
+      background: transparent;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .zoom-btn.active {
+      background: #fde047;
+      color: #0f172a;
+    }
+
+    .camera-placeholder {
+      text-align: center;
+      color: #cbd5e1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .placeholder-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #94a3b8;
+    }
+
+    .placeholder-text {
+      font-size: 13px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    /* 스캔 탭: 하단 액션 버튼 */
+    .camera-actions {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-action {
+      padding: 13px 10px;
+      font-size: 14px;
+      border-radius: 14px;
+    }
+
+    .status-line {
+      margin: 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 하단 탭 네비게이션 */
+    .app-nav {
+      flex-shrink: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding-bottom: var(--sab);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      z-index: 20;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 4px;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .nav-btn.active {
+      color: var(--primary);
+      font-weight: 800;
+    }
+
+    /* 현황 탭 */
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 12px;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--success);
+      border-radius: 999px;
+      transition: width 0.25s ease;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .stat-box {
+      border-radius: 12px;
+      padding: 10px 6px;
+      text-align: center;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+    }
+
+    .stat-box.ok { background: var(--success-bg); border-color: #a7f3d0; }
+    .stat-box.disposed { background: var(--danger-bg); border-color: #fecaca; }
+
+    .stat-label { font-size: 11px; font-weight: 700; color: var(--muted); }
+    .stat-box.ok .stat-label { color: #047857; }
+    .stat-box.disposed .stat-label { color: #b91c1c; }
+
+    .stat-num { font-size: 20px; font-weight: 900; margin-top: 2px; }
+    .stat-box.ok .stat-num { color: #065f46; }
+    .stat-box.disposed .stat-num { color: #991b1b; }
+
+    .filter-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: #475569;
+      padding: 8px 4px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .list-item {
+      padding: 12px;
+      border-bottom: 1px solid #f1f5f9;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .list-item:last-child { border-bottom: none; }
+
+    .item-main { min-width: 0; flex: 1; }
+    .item-asset {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+      word-break: break-all;
+    }
+    .item-name { font-size: 12px; font-weight: 700; color: #334155; margin-top: 2px; }
+    .item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+
+    .badge {
+      flex-shrink: 0;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .badge-ok { background: #d1fae5; color: #065f46; }
+    .badge-wait { background: #e2e8f0; color: #475569; }
+    .badge-bad { background: #fee2e2; color: #991b1b; }
+
+    /* 리스트 관리 탭 */
+    .textarea-box {
+      width: 100%;
+      min-height: 110px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1.5px solid #cbd5e1;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      resize: vertical;
+      outline: none;
+    }
+
+    .textarea-box:focus {
+      border-color: var(--primary);
+    }
+
+    .upload-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 12px;
+      border: 2px dashed #94a3b8;
+      border-radius: 12px;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: #fff;
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+      max-height: 88dvh;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 900;
+      text-align: center;
+    }
+
+    /* 실물 태그 동일 표 형식 */
     .tag-table {
       width: 100%;
       border-collapse: collapse;
-      border: 2px solid #1e293b;
-      background: #ffffff;
+      border: 2px solid #0f172a;
+      font-size: 12px;
+      margin-bottom: 14px;
     }
-    .tag-table th,
-    .tag-table td {
-      border: 1px solid #334155;
-      padding: 8px 10px;
-      font-size: 13px;
-      line-height: 1.4;
+
+    .tag-table th, .tag-table td {
+      border: 1px solid #0f172a;
+      padding: 7px 8px;
+      text-align: left;
       vertical-align: middle;
       word-break: break-word;
     }
+
     .tag-table th {
       background: #f1f5f9;
-      color: #0f172a;
-      font-weight: 700;
+      font-weight: 800;
+      width: 74px;
       text-align: center;
       white-space: nowrap;
-      width: 76px;
     }
-    .asset-highlight {
-      background: #fef08a;
-      color: #0f172a;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    .hl-asset {
+      background: var(--yellow-hl);
+      padding: 2px 4px;
+      border-radius: 3px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 900;
+      font-size: 13px;
+    }
+
+    .modal-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .modal-actions.single {
+      grid-template-columns: 1fr;
+    }
+
+    .modal-btn {
+      padding: 13px 10px;
+      font-size: 14px;
+      border-radius: 12px;
+    }
+
+    .choice-btn {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1.5px solid #cbd5e1;
+      background: #f8fafc;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .choice-btn:active {
+      background: #eef2ff;
+      border-color: var(--primary);
+    }
+
+    .choice-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--text);
+    }
+
+    .choice-tag {
+      font-size: 11px;
       font-weight: 800;
-      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--yellow-hl);
+      color: #0f172a;
     }
-    @keyframes modalIn {
-      from { opacity: 0; transform: scale(0.96) translateY(6px); }
-      to { opacity: 1; transform: scale(1) translateY(0); }
+
+    .alert-box {
+      padding: 14px;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 12px;
     }
-    .animate-modal {
-      animation: modalIn 0.16s ease-out forwards;
+
+    .alert-warn {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+
+    .alert-danger {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fca5a5;
     }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen">
-
-  <!-- 상단 고정 헤더 -->
-  <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
-    <div class="w-full max-w-md mx-auto px-4 py-3 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
+<body>
+  <div class="app-shell">
+    <!-- 상단 헤더 -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>
           </svg>
         </div>
-        <h1 class="text-base font-extrabold tracking-tight text-slate-900 truncate">장비 전수 조사</h1>
+        <h1 class="brand-title">장비 전수 조사</h1>
       </div>
-      <span id="headerProgressBadge" class="shrink-0 text-xs font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-full">
-        확인 0 / 5
-      </span>
-    </div>
-  </header>
+      <span id="headerBadge" class="header-badge">확인 0 / 0</span>
+    </header>
 
-  <!-- 토스트 알림 (터치 방해 없음) -->
-  <div id="toast" class="no-pointer hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-xl bg-slate-900/95 text-white text-xs font-bold shadow-lg text-center"></div>
+    <!-- 토스트 알림 -->
+    <div id="toast" class="toast hidden no-pointer"></div>
 
-  <!-- 메인 콘텐츠 (모바일 max-w-md 중앙 정렬) -->
-  <main class="w-full max-w-md mx-auto px-3.5 pt-3 space-y-3">
-
-    <!-- ==================== TAB 1: 스캔 ==================== -->
-    <section id="tab-scan" class="space-y-3">
-
-      <!-- 상단: 수동 자산번호 입력 (카메라 위 배치) -->
-      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200">
-        <label for="manualInput" class="block text-xs font-extrabold text-slate-800 mb-2">수동 입력</label>
-        <div class="flex gap-2">
-          <input
-            id="manualInput"
-            type="text"
-            inputmode="text"
-            autocomplete="off"
-            autocapitalize="characters"
-            placeholder="예: 086190610401008607U"
-            class="flex-1 min-w-0 px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-300 text-sm font-mono font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-          />
-          <button
-            id="btnManualSearch"
-            type="button"
-            class="px-5 py-3 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm whitespace-nowrap shadow-sm"
-          >
-            조회
-          </button>
-        </div>
-      </div>
-
-      <!-- 중간: 상시 카메라 프리뷰 & 정중앙 가로형 ROI (오버레이 텍스트 전혀 없음) -->
-      <div class="bg-white rounded-2xl p-3 shadow-sm border border-slate-200 space-y-2.5">
-        <div id="viewfinder" class="relative w-full aspect-[4/3] bg-slate-950 rounded-2xl overflow-hidden flex items-center justify-center touch-manipulation">
-          <video id="cameraVideo" class="w-full h-full object-cover hidden transition-transform duration-150 origin-center" autoplay playsinline muted></video>
-          <canvas id="captureCanvas" class="hidden"></canvas>
-
-          <!-- 정중앙 가로형 ROI 오버레이: 텍스트/숫자/설명 일절 없음, pointer-events: none -->
-          <div id="roiOverlay" class="no-pointer hidden absolute inset-0 flex items-center justify-center overflow-hidden">
-            <div
-              id="roiBox"
-              class="no-pointer relative w-[86%] h-[22%] border border-yellow-300 rounded-sm"
-              style="box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.52);"
-            >
-              <span class="no-pointer absolute -top-0.5 -left-0.5 w-3.5 h-3.5 border-t-[3px] border-l-[3px] border-yellow-300"></span>
-              <span class="no-pointer absolute -top-0.5 -right-0.5 w-3.5 h-3.5 border-t-[3px] border-r-[3px] border-yellow-300"></span>
-              <span class="no-pointer absolute -bottom-0.5 -left-0.5 w-3.5 h-3.5 border-b-[3px] border-l-[3px] border-yellow-300"></span>
-              <span class="no-pointer absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 border-b-[3px] border-r-[3px] border-yellow-300"></span>
-            </div>
-          </div>
-
-          <!-- 카메라 시작 전 상태 표시 -->
-          <div id="cameraPlaceholder" class="no-pointer text-center px-4 space-y-2">
-            <div class="w-11 h-11 mx-auto rounded-2xl bg-slate-800 text-slate-300 flex items-center justify-center">
-              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
-                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
-              </svg>
-            </div>
-            <p id="cameraPlaceholderText" class="text-xs font-bold text-slate-300">아래 버튼을 눌러 카메라를 켜주세요</p>
+    <!-- 메인 영역 -->
+    <main class="app-main">
+      <!-- ==================== 탭 1: 스캔 (수직 스크롤 없음) ==================== -->
+      <section id="tab-scan" class="tab-panel">
+        <!-- 상단: 수동 번호 입력 (숫자 전용) -->
+        <div class="card manual-card">
+          <label for="manualInput" class="field-label">수동 번호 입력 (숫자만)</label>
+          <div class="manual-row">
+            <input
+              id="manualInput"
+              class="manual-input"
+              type="tel"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="off"
+              placeholder="예: 086190610401008607"
+            />
+            <button id="btnManualSearch" type="button" class="btn btn-primary btn-search">조회</button>
           </div>
         </div>
 
-        <!-- 카메라 컨트롤 영역 -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <button
-              id="btnStartCamera"
-              type="button"
-              class="flex-1 py-2.5 px-3 rounded-xl bg-slate-900 active:bg-slate-800 text-white font-bold text-xs shadow-sm"
-            >
-              카메라 켜기
-            </button>
-            <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
-              <button type="button" data-zoom="1" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-extrabold bg-white text-indigo-700 shadow-sm">1x</button>
-              <button type="button" data-zoom="1.5" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600">1.5x</button>
-              <button type="button" data-zoom="2" class="zoom-btn px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600">2x</button>
+        <!-- 중단: 상시 카메라 화면 & 정중앙 가로형 ROI -->
+        <div class="card camera-card">
+          <div id="viewfinder" class="viewfinder">
+            <video id="cameraVideo" class="camera-video hidden" autoplay playsinline muted></video>
+            <canvas id="captureCanvas" class="hidden"></canvas>
+
+            <!-- 우측 상단 줌 컨트롤 -->
+            <div id="zoomGroup" class="zoom-group hidden">
+              <button type="button" class="zoom-btn active" data-zoom="1">1x</button>
+              <button type="button" class="zoom-btn" data-zoom="1.5">1.5x</button>
+              <button type="button" class="zoom-btn" data-zoom="2">2x</button>
+            </div>
+
+            <!-- 텍스트/숫자 설명 없는 정중앙 가로형 ROI 박스 -->
+            <div id="roiOverlay" class="roi-overlay hidden no-pointer">
+              <div id="roiBox" class="roi-box no-pointer">
+                <span class="roi-corner tl no-pointer"></span>
+                <span class="roi-corner tr no-pointer"></span>
+                <span class="roi-corner bl no-pointer"></span>
+                <span class="roi-corner br no-pointer"></span>
+              </div>
+            </div>
+
+            <!-- 카메라 대기 화면 -->
+            <div id="cameraPlaceholder" class="camera-placeholder no-pointer">
+              <div class="placeholder-icon">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </div>
+              <p id="cameraPlaceholderText" class="placeholder-text">아래 버튼으로 카메라를 켜거나 촬영하세요</p>
             </div>
           </div>
 
-          <button
-            id="btnScan"
-            type="button"
-            disabled
-            class="w-full py-4 rounded-xl bg-indigo-600 disabled:bg-slate-300 disabled:text-slate-500 active:bg-indigo-700 text-white font-extrabold text-base shadow-md"
-          >
-            스캔
-          </button>
+          <!-- 하단: 큰 스캔 버튼 + 기본 카메라 촬영 버튼 -->
+          <div class="camera-actions">
+            <div class="action-grid">
+              <button id="btnScan" type="button" class="btn btn-primary btn-action">스캔</button>
+              <label for="nativeCameraInput" class="btn btn-dark btn-action">기본 카메라로 찍기</label>
+              <input id="nativeCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            </div>
+            <p id="ocrStatusLine" class="status-line">준비됨</p>
+          </div>
+        </div>
+      </section>
 
-          <p id="ocrStatusLine" class="text-center text-xs font-semibold text-slate-500">준비됨</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== TAB 2: 현황 ==================== -->
-    <section id="tab-status" class="hidden space-y-3">
-      <!-- 요약 카운터 -->
-      <div class="grid grid-cols-4 gap-2">
-        <div class="bg-white rounded-2xl p-3 text-center border border-slate-200 shadow-sm">
-          <div class="text-[10px] font-bold text-slate-500">전체</div>
-          <div id="statTotal" class="text-lg font-extrabold text-slate-900 mt-0.5">0</div>
-        </div>
-        <div class="bg-emerald-50 rounded-2xl p-3 text-center border border-emerald-200 shadow-sm">
-          <div class="text-[10px] font-bold text-emerald-700">정상 확인</div>
-          <div id="statChecked" class="text-lg font-extrabold text-emerald-700 mt-0.5">0</div>
-        </div>
-        <div class="bg-rose-50 rounded-2xl p-3 text-center border border-rose-200 shadow-sm">
-          <div class="text-[10px] font-bold text-rose-700">불용 처리</div>
-          <div id="statDisposed" class="text-lg font-extrabold text-rose-700 mt-0.5">0</div>
-        </div>
-        <div class="bg-amber-50 rounded-2xl p-3 text-center border border-amber-200 shadow-sm">
-          <div class="text-[10px] font-bold text-amber-700">미확인</div>
-          <div id="statUnchecked" class="text-lg font-extrabold text-amber-700 mt-0.5">0</div>
-        </div>
-      </div>
-
-      <!-- 서브 탭 + 리스트 -->
-      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-3">
-        <div class="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-xl">
-          <button type="button" data-subtab="checked" class="subtab-btn py-2 rounded-lg text-xs font-extrabold bg-white text-emerald-700 shadow-sm">정상 확인</button>
-          <button type="button" data-subtab="disposed" class="subtab-btn py-2 rounded-lg text-xs font-bold text-slate-600">불용 리스트</button>
-          <button type="button" data-subtab="unchecked" class="subtab-btn py-2 rounded-lg text-xs font-bold text-slate-600">미확인</button>
+      <!-- ==================== 탭 2: 현황 (내부 스크롤) ==================== -->
+      <section id="tab-status" class="tab-panel scrollable hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:14px;">조사 진행률</strong>
+            <span id="progressText" style="font-size:13px; font-weight:800; color:var(--primary);">0% (0/0)</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div id="progressBar" class="progress-bar-fill"></div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat-box ok">
+              <div class="stat-label">확인 완료</div>
+              <div id="statConfirmed" class="stat-num">0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">미확인</div>
+              <div id="statRemaining" class="stat-num">0</div>
+            </div>
+            <div class="stat-box disposed">
+              <div class="stat-label">불용 리스트</div>
+              <div id="statDisposed" class="stat-num">0</div>
+            </div>
+          </div>
         </div>
 
-        <div id="statusListContainer" class="divide-y divide-slate-100 max-h-[48vh] overflow-y-auto"></div>
-
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
-          <button id="btnExportCsv" type="button" class="py-3 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white text-xs font-extrabold shadow-sm">
-            CSV 다운로드
-          </button>
-          <button id="btnOpenReset" type="button" class="py-3 rounded-xl bg-rose-50 active:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold">
-            기록 초기화
+        <div class="card" style="padding:10px;">
+          <div class="filter-row" style="margin-bottom:10px;">
+            <button type="button" class="filter-btn active" data-filter="all">전체</button>
+            <button type="button" class="filter-btn" data-filter="remaining">미확인</button>
+            <button type="button" class="filter-btn" data-filter="confirmed">확인완료</button>
+            <button type="button" class="filter-btn" data-filter="disposed">불용 리스트</button>
+          </div>
+          <button id="btnDownloadCsv" type="button" class="btn btn-success" style="width:100%; padding:11px; font-size:13px;">
+            CSV 다운로드 (엑셀 한글 호환)
           </button>
         </div>
-      </div>
-    </section>
 
-    <!-- ==================== TAB 3: 리스트 관리 ==================== -->
-    <section id="tab-list" class="hidden space-y-3">
-      <!-- 파일 업로드 -->
-      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-extrabold text-slate-900">엑셀 / CSV 파일 업로드</h2>
-          <span id="listCountBadge" class="text-xs font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">0개</span>
+        <div class="card" style="padding:0; overflow:hidden;">
+          <div id="statusListContainer"></div>
         </div>
-        <label for="fileInput" class="block cursor-pointer rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/50 py-5 px-4 text-center">
-          <span class="block text-xs font-extrabold text-indigo-700">.xlsx / .csv 파일 선택</span>
-          <span class="block text-[11px] text-slate-500 mt-1">자산번호, 관리번호, 품명, 규격명, 사용 위치</span>
-          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
-        </label>
-      </div>
+      </section>
 
-      <!-- 직접 붙여넣기 -->
-      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
-        <h2 class="text-sm font-extrabold text-slate-900">텍스트 붙여넣기</h2>
-        <p class="text-[11px] text-slate-500">탭 또는 쉼표로 구분 (한 줄에 하나씩 자산번호만 입력 가능)</p>
-        <textarea
-          id="bulkTextarea"
-          rows="7"
-          placeholder="086190610401008607U&#9;KKR-P-23013444-40002879&#9;데스크톱컴퓨터&#9;삼보컴퓨터 DT166&#9;나노과학기술관 [2523]"
-          class="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
-        ></textarea>
-        <button id="btnApplyBulk" type="button" class="w-full py-3.5 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm shadow-sm">
-          리스트 적용
-        </button>
-        <button id="btnRestoreSamples" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 active:bg-slate-200 text-slate-700 font-bold text-xs">
-          샘플 5개 복원
-        </button>
-      </div>
-    </section>
-  </main>
+      <!-- ==================== 탭 3: 리스트 관리 (내부 스크롤) ==================== -->
+      <section id="tab-list" class="tab-panel scrollable hidden">
+        <div class="card">
+          <strong style="display:block; font-size:14px; margin-bottom:8px;">엑셀 / CSV 파일 업로드</strong>
+          <label for="fileUpload" class="upload-label">
+            .xlsx 또는 .csv 파일 선택
+          </label>
+          <input id="fileUpload" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          <p style="font-size:11px; color:var(--muted); margin:8px 0 0; line-height:1.4;">
+            열 이름에 <b>자산번호</b>(필수), <b>관리번호</b>, <b>품명</b>, <b>규격명</b>, <b>사용위치</b>가 포함되면 자동 매핑됩니다.
+          </p>
+        </div>
 
-  <!-- 하단 고정 네비게이션 (큰 터치 영역 min-h-12) -->
-  <nav class="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] safe-bottom">
-    <div class="w-full max-w-md mx-auto grid grid-cols-3">
-      <button type="button" data-tab="scan" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-indigo-600 font-extrabold text-xs">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10"/>
-        </svg>
+        <div class="card">
+          <strong style="display:block; font-size:14px; margin-bottom:8px;">자산번호 직접 붙여넣기</strong>
+          <textarea id="pasteInput" class="textarea-box" placeholder="줄바꿈 또는 쉼표로 구분해 자산번호 입력&#10;예:&#10;086190610401008607U&#10;070190510201001234"></textarea>
+          <div class="action-grid" style="margin-top:8px;">
+            <button id="btnAddPaste" type="button" class="btn btn-primary" style="padding:11px; font-size:13px;">목록에 추가</button>
+            <button id="btnReplacePaste" type="button" class="btn btn-dark" style="padding:11px; font-size:13px;">목록 덮어쓰기</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <strong style="display:block; font-size:14px; margin-bottom:8px;">데이터 관리</strong>
+          <div class="action-grid">
+            <button id="btnLoadSample" type="button" class="btn btn-ghost" style="padding:11px; font-size:13px;">샘플 다시 불러오기</button>
+            <button id="btnResetAll" type="button" class="btn btn-danger" style="padding:11px; font-size:13px;">전체 초기화</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 탭 네비게이션 -->
+    <nav class="app-nav">
+      <button type="button" class="nav-btn active" data-tab="scan">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>
         <span>스캔</span>
       </button>
-      <button type="button" data-tab="status" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold text-xs">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
+      <button type="button" class="nav-btn" data-tab="status">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         <span>현황</span>
       </button>
-      <button type="button" data-tab="list" class="nav-btn min-h-[3.5rem] flex flex-col items-center justify-center gap-0.5 text-slate-500 font-semibold text-xs">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2"/>
-        </svg>
+      <button type="button" class="nav-btn" data-tab="list">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
         <span>리스트 관리</span>
       </button>
-    </div>
-  </nav>
-
-  <!-- 결과 팝업 모달 (기본 hidden = display: none) -->
-  <div id="resultModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/70 p-4">
-    <div id="resultModalBody" class="w-full max-w-md bg-white rounded-3xl p-4 shadow-2xl animate-modal max-h-[90vh] overflow-y-auto"></div>
+    </nav>
   </div>
 
-  <!-- 초기화 확인 모달 (기본 hidden = display: none) -->
-  <div id="resetModal" class="hidden fixed inset-0 z-50 items-center justify-center bg-slate-900/70 p-4">
-    <div class="w-full max-w-xs bg-white rounded-3xl p-5 shadow-2xl space-y-4">
-      <h3 class="text-base font-extrabold text-slate-900">기록 초기화</h3>
-      <p class="text-xs text-slate-600 leading-relaxed">
-        정상 확인 기록과 불용 리스트를 초기화할까요? 전체 자산 리스트는 유지됩니다.
-      </p>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="btnCancelReset" type="button" class="py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">취소</button>
-        <button id="btnConfirmReset" type="button" class="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs">초기화</button>
+  <!-- 모달: U 유무 선택 팝업 -->
+  <div id="modalUSelect" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">U 유무 선택</h2>
+      <p id="uSelectDesc" style="font-size:12px; color:var(--muted); text-align:center; margin:0 0 12px;"></p>
+      <div id="uChoiceContainer"></div>
+      <div class="modal-actions single" style="margin-top:6px;">
+        <button id="btnCancelUSelect" type="button" class="btn btn-ghost modal-btn">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 실물 태그 표 형식 확인 팝업 -->
+  <div id="modalConfirm" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="confirmTitle" class="modal-title">장비 정보 확인</h2>
+      <table class="tag-table">
+        <tbody>
+          <tr>
+            <th>관리번호</th>
+            <td id="tagMgmtNo">-</td>
+          </tr>
+          <tr>
+            <th>품 명</th>
+            <td id="tagName">-</td>
+          </tr>
+          <tr>
+            <th>규 격 명</th>
+            <td id="tagSpec">-</td>
+          </tr>
+          <tr>
+            <th>자산번호<br/>/위치</th>
+            <td>
+              <span id="tagAssetNo" class="hl-asset">-</span>
+              <span id="tagLocation" style="margin-left:4px; font-weight:700;"></span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="modal-actions">
+        <button id="btnConfirmOk" type="button" class="btn btn-success modal-btn">확인</button>
+        <button id="btnConfirmCancel" type="button" class="btn btn-ghost modal-btn">취소</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 모달: 미일치 / 불용 경고 팝업 -->
+  <div id="modalAlert" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 id="alertTitle" class="modal-title">안내</h2>
+      <div id="alertBox" class="alert-box alert-warn"></div>
+      <p id="alertSub" style="font-size:12px; color:var(--muted); text-align:center; margin:0 0 14px;"></p>
+      <div class="modal-actions single">
+        <button id="btnAlertOk" type="button" class="btn btn-primary modal-btn">확인</button>
       </div>
     </div>
   </div>
@@ -315,70 +953,62 @@
     (function () {
       'use strict';
 
-      const STORAGE_KEY = 'lab_asset_scanner_clean_v1';
+      const STORAGE_KEY = 'lab_asset_scanner_clean_v3';
 
       const SAMPLE_ASSETS = [
         {
           assetNo: '086190610401008607U',
-          manageNo: 'KKR-P-23013444-40002879',
-          itemName: '데스크톱컴퓨터',
+          mgmtNo: 'KKR-P-23013444-40002879',
+          name: '데스크톱컴퓨터',
           spec: '데스크톱컴퓨터, 삼보컴퓨터, DT166-G651-0U01, Intel Core i5',
-          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
+          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523'
         },
         {
-          assetNo: '086190610401008608U',
-          manageNo: 'KKR-P-23013444-40002880',
-          itemName: '모니터',
-          spec: '삼성전자 27인치 QHD',
-          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523]'
+          assetNo: '086190610401008607',
+          mgmtNo: 'KKR-P-23013444-40002880',
+          name: '모니터',
+          spec: '27인치 LED 모니터, FHD',
+          location: '나노메카트로닉스공학과/[M02]나노과학기술관 [2523'
         },
         {
-          assetNo: '070200110200001234',
-          manageNo: 'KKR-P-20011223-10000123',
-          itemName: '오실로스코프',
-          spec: 'Tektronix TBS1052B',
-          location: '나노과학기술관 [2521]'
+          assetNo: '086210310502001122U',
+          mgmtNo: 'KKR-P-23013444-40003102',
+          name: '오실로스코프',
+          spec: '디지털 오실로스코프 100MHz 4채널',
+          location: '나노메카트로닉스공학과/실험실 B'
         },
         {
-          assetNo: '070210550300005678',
-          manageNo: 'KKR-P-21055678-20000456',
-          itemName: '파워서플라이',
-          spec: 'ODA EX30-10',
-          location: '나노과학기술관 [2521]'
+          assetNo: '070180910101004501',
+          mgmtNo: 'KKR-P-23013444-40001905',
+          name: '전원공급장치',
+          spec: 'DC Power Supply 30V 5A',
+          location: '나노메카트로닉스공학과/창고'
         },
         {
-          assetNo: '086220990100009999U',
-          manageNo: 'KKR-P-22099111-30000789',
-          itemName: '3D프린터',
-          spec: 'Sindoh 3DWOX 1',
-          location: '나노과학기술관 [2524]'
+          assetNo: '070200410301007890U',
+          mgmtNo: 'KKR-P-23013444-40004011',
+          name: '정밀전자저울',
+          spec: '0.001g 정밀 전자저울',
+          location: '나노메카트로닉스공학과/실험실 A'
         }
       ];
 
-      let assets = [];
-      let disposed = [];
-      let currentSubTab = 'checked';
+      let state = {
+        assets: [],
+        confirmed: {},
+        disposed: []
+      };
+
+      let activeFilter = 'all';
       let cameraStream = null;
+      let currentZoom = 1;
       let isScanning = false;
       let pendingAsset = null;
+      let alertFocusManual = false;
       let toastTimer = null;
 
-      // 안전 DOM 헬퍼
       function $(id) {
         return document.getElementById(id);
-      }
-
-      function escapeHtml(str) {
-        return String(str == null ? '' : str).replace(/[&<>"']/g, function (m) {
-          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
-        });
-      }
-
-      function formatNow() {
-        const d = new Date();
-        const p = function (n) { return String(n).padStart(2, '0'); };
-        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
-               p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
       }
 
       function showToast(msg) {
@@ -400,352 +1030,306 @@
         } catch (e) {}
       }
 
-      // =========================================================
-      // 정규화 & 유사도 검색 (0/O, 1/I/l, 8/B, 5/6/b, 4/A)
-      // =========================================================
-      function normalizeAssetNo(str) {
-        return String(str == null ? '' : str)
-          .replace(/[^0-9A-Za-z]/g, '')
-          .replace(/[Oo]/g, '0')
-          .replace(/[Iil]/g, '1')
-          .replace(/B/g, '8')
+      // 혼동 문자 정규화
+      function normalizeText(str) {
+        return String(str || '')
+          .toUpperCase()
+          .replace(/[O]/g, '0')
+          .replace(/[IL]/g, '1')
+          .replace(/[B]/g, '8')
           .replace(/[6b]/g, '5')
-          .replace(/[Aa]/g, '4')
-          .toUpperCase();
+          .replace(/[A]/g, '4')
+          .replace(/[^0-9U]/g, '');
+      }
+
+      function stripU(assetNo) {
+        return String(assetNo || '').toUpperCase().replace(/U$/, '').replace(/[^0-9]/g, '');
       }
 
       function levenshtein(a, b) {
-        if (a === b) return 0;
         const m = a.length;
         const n = b.length;
-        if (m === 0) return n;
-        if (n === 0) return m;
-        const dp = new Array(n + 1);
-        for (let j = 0; j <= n; j++) dp[j] = j;
+        if (!m) return n;
+        if (!n) return m;
+        const dp = [];
+        for (let i = 0; i <= m; i++) {
+          dp[i] = [i];
+        }
+        for (let j = 0; j <= n; j++) {
+          dp[0][j] = j;
+        }
         for (let i = 1; i <= m; i++) {
-          let prev = dp[0];
-          dp[0] = i;
           for (let j = 1; j <= n; j++) {
-            const temp = dp[j];
             const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
-            prev = temp;
+            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
           }
         }
-        return dp[n];
+        return dp[m][n];
       }
 
-      function extractOcrCandidate(rawText) {
-        if (!rawText) return '';
-        const cleaned = rawText.replace(/\s+/g, '');
-        const rawMatch = cleaned.match(/(086|070)[0-9A-Za-z]{6,20}U?/i);
-        if (rawMatch) return rawMatch[0].toUpperCase();
-
-        const normAll = normalizeAssetNo(cleaned);
-        const normMatch = normAll.match(/(086|070)[0-9A-Z]{6,20}U?/);
-        if (normMatch) return normMatch[0];
-
-        return '';
-      }
-
-      function findAsset(query, allowSubstring) {
-        const q = normalizeAssetNo(query);
-        if (!q) return null;
-
-        // 1. 정확 일치
-        const exact = assets.find(function (a) { return a.norm === q; });
-        if (exact) return exact;
-
-        // 2. 편집 거리 <= 2 유사 일치
-        let best = null;
-        let bestDist = 3;
-        for (let i = 0; i < assets.length; i++) {
-          const d = levenshtein(q, assets[i].norm);
-          if (d < bestDist) {
-            bestDist = d;
-            best = assets[i];
-          }
-        }
-        if (best) return best;
-
-        // 3. 수동 입력 시 부분 일치 허용
-        if (allowSubstring && q.length >= 4) {
-          return assets.find(function (a) { return a.norm.includes(q); }) || null;
-        }
-        return null;
-      }
-
-      // =========================================================
-      // 저장소 관리
-      // =========================================================
-      function saveData() {
+      function saveState() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({ assets: assets, disposed: disposed }));
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch (e) {}
       }
 
-      function loadSamples() {
-        assets = SAMPLE_ASSETS.map(function (item) {
-          return {
-            assetNo: item.assetNo,
-            norm: normalizeAssetNo(item.assetNo),
-            manageNo: item.manageNo,
-            itemName: item.itemName,
-            spec: item.spec,
-            location: item.location,
-            checked: false,
-            checkedAt: ''
-          };
-        });
-        disposed = [];
-        saveData();
-        syncTextarea();
-      }
-
-      function loadData() {
+      function loadState() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (parsed && Array.isArray(parsed.assets) && parsed.assets.length > 0) {
-              assets = parsed.assets;
-              disposed = Array.isArray(parsed.disposed) ? parsed.disposed : [];
-              syncTextarea();
+            if (parsed && Array.isArray(parsed.assets)) {
+              state = {
+                assets: parsed.assets,
+                confirmed: parsed.confirmed || {},
+                disposed: Array.isArray(parsed.disposed) ? parsed.disposed : []
+              };
               return;
             }
           }
         } catch (e) {}
-        loadSamples();
+        state = {
+          assets: SAMPLE_ASSETS.map(function (a) { return Object.assign({}, a); }),
+          confirmed: {},
+          disposed: []
+        };
+        saveState();
       }
 
-      function syncTextarea() {
-        try {
-          const ta = $('bulkTextarea');
-          if (!ta) return;
-          ta.value = assets.map(function (a) {
-            return [a.assetNo, a.manageNo, a.itemName, a.spec, a.location].join('\t');
-          }).join('\n');
-        } catch (e) {}
-      }
-
-      // =========================================================
-      // UI 렌더링
-      // =========================================================
       function updateUI() {
-        const total = assets.length;
-        const checkedCount = assets.filter(function (a) { return a.checked; }).length;
-        const disposedCount = disposed.length;
-        const uncheckedCount = total - checkedCount;
+        try {
+          const total = state.assets.length;
+          const confirmedCount = state.assets.filter(function (a) {
+            return !!state.confirmed[a.assetNo];
+          }).length;
+          const remainingCount = Math.max(0, total - confirmedCount);
+          const disposedCount = state.disposed.length;
+          const pct = total > 0 ? Math.round((confirmedCount / total) * 100) : 0;
 
-        if ($('headerProgressBadge')) $('headerProgressBadge').textContent = '확인 ' + checkedCount + ' / ' + total;
-        if ($('listCountBadge')) $('listCountBadge').textContent = total + '개';
-        if ($('statTotal')) $('statTotal').textContent = total;
-        if ($('statChecked')) $('statChecked').textContent = checkedCount;
-        if ($('statDisposed')) $('statDisposed').textContent = disposedCount;
-        if ($('statUnchecked')) $('statUnchecked').textContent = uncheckedCount;
+          $('headerBadge').textContent = '확인 ' + confirmedCount + ' / ' + total;
+          $('progressText').textContent = pct + '% (' + confirmedCount + '/' + total + ')';
+          $('progressBar').style.width = pct + '%';
+          $('statConfirmed').textContent = confirmedCount;
+          $('statRemaining').textContent = remainingCount;
+          $('statDisposed').textContent = disposedCount;
 
-        renderStatusList();
+          renderStatusList();
+        } catch (e) {}
       }
 
       function renderStatusList() {
         const container = $('statusListContainer');
         if (!container) return;
+        container.innerHTML = '';
 
-        if (currentSubTab === 'checked') {
-          const list = assets.filter(function (a) { return a.checked; });
-          if (list.length === 0) {
-            container.innerHTML = '<p class="py-8 text-center text-xs text-slate-400 font-bold">정상 확인된 장비가 없습니다.</p>';
+        let items = [];
+        if (activeFilter === 'disposed') {
+          if (state.disposed.length === 0) {
+            container.innerHTML = '<div style="padding:28px; text-align:center; font-size:12px; color:#64748b;">등록된 불용 장비가 없습니다.</div>';
             return;
           }
-          container.innerHTML = list.map(function (a) {
-            return (
-              '<div class="py-2.5 flex items-start justify-between gap-2">' +
-                '<div class="min-w-0">' +
-                  '<div class="font-mono font-bold text-xs text-emerald-700 truncate">' + escapeHtml(a.assetNo) + '</div>' +
-                  '<div class="text-[11px] font-semibold text-slate-700 truncate">' + escapeHtml(a.itemName || '-') + ' · ' + escapeHtml(a.location || '-') + '</div>' +
-                  '<div class="text-[10px] text-slate-400">' + escapeHtml(a.checkedAt) + '</div>' +
-                '</div>' +
-                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">정상</span>' +
-              '</div>'
-            );
-          }).join('');
-        } else if (currentSubTab === 'disposed') {
-          if (disposed.length === 0) {
-            container.innerHTML = '<p class="py-8 text-center text-xs text-slate-400 font-bold">불용 리스트가 비어 있습니다.</p>';
-            return;
-          }
-          container.innerHTML = disposed.map(function (d) {
-            return (
-              '<div class="py-2.5 flex items-center justify-between gap-2">' +
-                '<div class="min-w-0">' +
-                  '<div class="font-mono font-bold text-xs text-rose-700 truncate">' + escapeHtml(d.assetNo) + '</div>' +
-                  '<div class="text-[10px] text-slate-400">' + escapeHtml(d.detectedAt) + '</div>' +
-                '</div>' +
-                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">불용</span>' +
-              '</div>'
-            );
-          }).join('');
-        } else {
-          const list = assets.filter(function (a) { return !a.checked; });
-          if (list.length === 0) {
-            container.innerHTML = '<p class="py-8 text-center text-xs text-emerald-600 font-bold">모든 장비가 확인되었습니다!</p>';
-            return;
-          }
-          container.innerHTML = list.map(function (a) {
-            return (
-              '<div class="py-2.5 flex items-center justify-between gap-2">' +
-                '<div class="min-w-0">' +
-                  '<div class="font-mono font-bold text-xs text-slate-800 truncate">' + escapeHtml(a.assetNo) + '</div>' +
-                  '<div class="text-[11px] text-slate-500 truncate">' + escapeHtml(a.itemName || '-') + ' · ' + escapeHtml(a.location || '-') + '</div>' +
-                '</div>' +
-                '<span class="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">미확인</span>' +
-              '</div>'
-            );
-          }).join('');
-        }
-      }
-
-      // =========================================================
-      // 모달 관리
-      // =========================================================
-      function openModal(html) {
-        const modal = $('resultModal');
-        const body = $('resultModalBody');
-        body.innerHTML = html;
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-      }
-
-      function closeModal() {
-        const modal = $('resultModal');
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-        pendingAsset = null;
-      }
-
-      function showFoundModal(asset) {
-        pendingAsset = asset;
-        openModal(
-          '<div class="space-y-4">' +
-            '<div class="flex items-center justify-between">' +
-              '<span class="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">정상 자산</span>' +
-              (asset.checked ? '<span class="text-[11px] font-bold text-slate-500">기확인 (' + escapeHtml(asset.checkedAt) + ')</span>' : '') +
-            '</div>' +
-            '<div class="overflow-x-auto">' +
-              '<table class="tag-table">' +
-                '<tbody>' +
-                  '<tr><th>관리번호</th><td class="font-mono font-bold text-slate-900">' + escapeHtml(asset.manageNo || '-') + '</td></tr>' +
-                  '<tr><th>품 명</th><td class="font-bold text-slate-900">' + escapeHtml(asset.itemName || '-') + '</td></tr>' +
-                  '<tr><th>규 격 명</th><td class="text-xs text-slate-800">' + escapeHtml(asset.spec || '-') + '</td></tr>' +
-                  '<tr><th>자산번호</th><td>' +
-                    '<span class="asset-highlight">' + escapeHtml(asset.assetNo) + '</span>' +
-                    '<div class="text-[11px] font-semibold text-slate-600 mt-1.5">사용 위치 (' + escapeHtml(asset.location || '-') + ')</div>' +
-                  '</td></tr>' +
-                '</tbody>' +
-              '</table>' +
-            '</div>' +
-            '<div class="grid grid-cols-2 gap-2.5">' +
-              '<button type="button" id="modalBtnConfirm" class="py-3.5 rounded-xl bg-emerald-600 active:bg-emerald-700 text-white font-extrabold text-sm shadow-sm">확인</button>' +
-              '<button type="button" id="modalBtnCancel" class="py-3.5 rounded-xl bg-slate-200 active:bg-slate-300 text-slate-800 font-extrabold text-sm">취소</button>' +
-            '</div>' +
-          '</div>'
-        );
-
-        $('modalBtnConfirm').addEventListener('click', function () {
-          if (pendingAsset) {
-            pendingAsset.checked = true;
-            pendingAsset.checkedAt = formatNow();
-            saveData();
-            updateUI();
-            showToast('정상 확인 리스트에 등재되었습니다.');
-          }
-          closeModal();
-        });
-        $('modalBtnCancel').addEventListener('click', closeModal);
-      }
-
-      function showCameraNotFoundModal(candidateText) {
-        openModal(
-          '<div class="text-center space-y-4 py-2">' +
-            '<div class="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center font-extrabold text-xl">!</div>' +
-            '<div class="space-y-1.5">' +
-              '<h3 class="text-lg font-extrabold text-slate-900">[리스트에 없습니다.]</h3>' +
-              (candidateText ? '<p class="text-xs font-mono font-bold text-slate-700 bg-slate-100 rounded-lg py-1 px-2.5 inline-block">' + escapeHtml(candidateText) + '</p>' : '') +
-            '</div>' +
-            '<button type="button" id="modalBtnToManual" class="w-full py-3.5 rounded-xl bg-indigo-600 active:bg-indigo-700 text-white font-extrabold text-sm shadow-sm">수동 입력으로 이동</button>' +
-          '</div>'
-        );
-
-        $('modalBtnToManual').addEventListener('click', function () {
-          closeModal();
-          const input = $('manualInput');
-          if (input) {
-            input.focus();
-            input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          }
-        });
-      }
-
-      function showManualDisposedModal(rawNo) {
-        const clean = rawNo.trim().toUpperCase();
-        const norm = normalizeAssetNo(clean);
-        if (!disposed.some(function (d) { return normalizeAssetNo(d.assetNo) === norm; })) {
-          disposed.unshift({ assetNo: clean, detectedAt: formatNow() });
-          saveData();
-          updateUI();
-        }
-        vibrate([100, 50, 100]);
-
-        openModal(
-          '<div class="text-center space-y-4 py-2">' +
-            '<div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center font-extrabold text-xl">✕</div>' +
-            '<div class="space-y-2">' +
-              '<h3 class="text-lg font-extrabold text-rose-600 leading-snug">[리스트에 없습니다.<br/>불용된 장비입니다.]</h3>' +
-              '<div class="font-mono font-extrabold text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-xl py-2 px-3 inline-block">' + escapeHtml(clean) + '</div>' +
-              '<p class="text-xs text-slate-600">현황 탭의 <strong>불용 리스트</strong>에 자동 등록되었습니다.</p>' +
-            '</div>' +
-            '<button type="button" id="modalBtnDisposedOk" class="w-full py-3.5 rounded-xl bg-rose-600 active:bg-rose-700 text-white font-extrabold text-sm shadow-sm">확인</button>' +
-          '</div>'
-        );
-
-        $('modalBtnDisposedOk').addEventListener('click', closeModal);
-      }
-
-      // =========================================================
-      // 수동 조회
-      // =========================================================
-      function handleManualSearch() {
-        const input = $('manualInput');
-        const val = input ? input.value.trim() : '';
-        if (!val) {
-          showToast('자산번호를 입력해주세요.');
-          if (input) input.focus();
+          state.disposed.forEach(function (d) {
+            const row = document.createElement('div');
+            row.className = 'list-item';
+            row.innerHTML =
+              '<div class="item-main">' +
+                '<div class="item-asset">' + escapeHtml(d.number) + '</div>' +
+                '<div class="item-sub">불용 확인 시각: ' + escapeHtml(d.time || '') + '</div>' +
+              '</div>' +
+              '<span class="badge badge-bad">불용</span>';
+            container.appendChild(row);
+          });
           return;
         }
-        const matched = findAsset(val, true);
-        if (matched) {
-          showFoundModal(matched);
-        } else {
-          showManualDisposedModal(val);
+
+        items = state.assets.filter(function (a) {
+          const ok = !!state.confirmed[a.assetNo];
+          if (activeFilter === 'confirmed') return ok;
+          if (activeFilter === 'remaining') return !ok;
+          return true;
+        });
+
+        if (items.length === 0) {
+          container.innerHTML = '<div style="padding:28px; text-align:center; font-size:12px; color:#64748b;">해당 조건의 장비가 없습니다.</div>';
+          return;
+        }
+
+        items.forEach(function (a) {
+          const ok = !!state.confirmed[a.assetNo];
+          const row = document.createElement('div');
+          row.className = 'list-item';
+          row.innerHTML =
+            '<div class="item-main">' +
+              '<div class="item-asset">' + escapeHtml(a.assetNo) + '</div>' +
+              '<div class="item-name">' + escapeHtml(a.name || '-') + '</div>' +
+              '<div class="item-sub">' + escapeHtml(a.location || '-') + '</div>' +
+            '</div>' +
+            '<span class="badge ' + (ok ? 'badge-ok' : 'badge-wait') + '">' + (ok ? '확인완료' : '미확인') + '</span>';
+          container.appendChild(row);
+        });
+      }
+
+      function escapeHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // 모달 제어
+      function showConfirmModal(asset, titleText) {
+        pendingAsset = asset;
+        $('confirmTitle').textContent = titleText || '장비 정보 확인';
+        $('tagMgmtNo').textContent = asset.mgmtNo || '-';
+        $('tagName').textContent = asset.name || '-';
+        $('tagSpec').textContent = asset.spec || '-';
+        $('tagAssetNo').textContent = asset.assetNo || '-';
+        $('tagLocation').textContent = asset.location ? '/ ' + asset.location : '';
+        $('modalConfirm').classList.remove('hidden');
+      }
+
+      function closeConfirmModal() {
+        pendingAsset = null;
+        $('modalConfirm').classList.add('hidden');
+      }
+
+      function showUSelectModal(digits, matches) {
+        $('uSelectDesc').textContent = '입력 번호 [' + digits + ']에 해당하는 항목이 ' + matches.length + '건 있습니다. U 포함 여부를 선택해주세요.';
+        const box = $('uChoiceContainer');
+        box.innerHTML = '';
+
+        matches.forEach(function (asset) {
+          const hasU = /U$/i.test(asset.assetNo);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'choice-btn';
+          btn.innerHTML =
+            '<span class="choice-code">' + escapeHtml(asset.assetNo) + '</span>' +
+            '<span class="choice-tag">' + (hasU ? 'U 포함' : '숫자만') + '</span>';
+          btn.addEventListener('click', function () {
+            $('modalUSelect').classList.add('hidden');
+            showConfirmModal(asset, '장비 정보 확인');
+          });
+          box.appendChild(btn);
+        });
+
+        $('modalUSelect').classList.remove('hidden');
+      }
+
+      function showAlertModal(title, message, sub, isDanger, focusManual) {
+        alertFocusManual = !!focusManual;
+        $('alertTitle').textContent = title;
+        const box = $('alertBox');
+        box.textContent = message;
+        box.className = 'alert-box ' + (isDanger ? 'alert-danger' : 'alert-warn');
+        $('alertSub').textContent = sub || '';
+        $('modalAlert').classList.remove('hidden');
+      }
+
+      // 수동 숫자 조회
+      function handleManualSearch() {
+        try {
+          const inputEl = $('manualInput');
+          const digits = String(inputEl.value || '').replace(/[^0-9]/g, '');
+          inputEl.value = digits;
+
+          if (!digits) {
+            showToast('자산번호 숫자를 입력해주세요.');
+            inputEl.focus();
+            return;
+          }
+
+          // 끝의 U를 제외한 숫자 기준 완전 일치 검색
+          const exactMatches = state.assets.filter(function (a) {
+            return stripU(a.assetNo) === digits;
+          });
+
+          if (exactMatches.length > 1) {
+            showUSelectModal(digits, exactMatches);
+            return;
+          }
+
+          if (exactMatches.length === 1) {
+            showConfirmModal(exactMatches[0], '장비 정보 확인');
+            return;
+          }
+
+          // 리스트에 없음 -> 불용 리스트 자동 등재
+          const nowStr = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+          const existsDisposed = state.disposed.some(function (d) { return d.number === digits; });
+          if (!existsDisposed) {
+            state.disposed.unshift({ number: digits, time: nowStr });
+            saveState();
+            updateUI();
+          }
+
+          vibrate([80, 40, 80]);
+          showAlertModal(
+            '불용 장비 알림',
+            '[리스트에 없습니다. 불용된 장비입니다.]',
+            '입력 번호(' + digits + ')가 현황 탭 [불용 리스트]에 자동 등재되었습니다.',
+            true,
+            false
+          );
+        } catch (e) {
+          showToast('조회 중 오류가 발생했습니다.');
         }
       }
 
-      // =========================================================
-      // 카메라, 줌, 터치 포커스 & ROI OCR
-      // =========================================================
+      // OCR 후보 추출 (086 / 070 우선)
+      function extractOcrCandidate(rawText) {
+        const clean = String(rawText || '')
+          .toUpperCase()
+          .replace(/[O]/g, '0')
+          .replace(/[IL]/g, '1')
+          .replace(/[B]/g, '8')
+          .replace(/[6b]/g, '5')
+          .replace(/[A]/g, '4');
+
+        const patternMatch = clean.match(/(086|070)[0-9]{6,20}U?/);
+        if (patternMatch) return patternMatch[0];
+
+        const fallbackMatch = clean.match(/[0-9]{10,22}U?/);
+        return fallbackMatch ? fallbackMatch[0] : '';
+      }
+
+      function findAssetByOcr(candidate) {
+        if (!candidate) return null;
+        const normCand = normalizeText(candidate);
+        const candDigits = stripU(normCand);
+
+        // 1차: 완전 일치
+        for (let i = 0; i < state.assets.length; i++) {
+          if (normalizeText(state.assets[i].assetNo) === normCand) return state.assets[i];
+        }
+        // 2차: U 제외 숫자 일치
+        for (let i = 0; i < state.assets.length; i++) {
+          if (stripU(state.assets[i].assetNo) === candDigits) return state.assets[i];
+        }
+        // 3차: 유사도 검색 (편집 거리 2 이내)
+        let best = null;
+        let bestDist = 3;
+        for (let i = 0; i < state.assets.length; i++) {
+          const dist = levenshtein(stripU(state.assets[i].assetNo), candDigits);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = state.assets[i];
+          }
+        }
+        return best;
+      }
+
+      // 카메라 제어
       async function startCamera() {
         const statusLine = $('ocrStatusLine');
-        if (cameraStream) {
-          showToast('카메라가 실행 중입니다.');
-          return;
-        }
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          statusLine.textContent = '이 브라우저는 카메라를 지원하지 않습니다. (HTTPS 필요)';
-          showToast('HTTPS 환경에서 접속해주세요.');
-          return;
-        }
         try {
-          statusLine.textContent = '카메라 권한 요청 중...';
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            $('cameraPlaceholderText').textContent = '이 브라우저는 실시간 카메라를 지원하지 않습니다.';
+            statusLine.textContent = '기본 카메라로 찍기 버튼을 이용하세요.';
+            return false;
+          }
+
           cameraStream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: 'environment' },
@@ -754,426 +1338,475 @@
             },
             audio: false
           });
+
           const video = $('cameraVideo');
           video.srcObject = cameraStream;
           await video.play();
+
+          try {
+            const track = cameraStream.getVideoTracks()[0];
+            if (track && track.getCapabilities) {
+              const caps = track.getCapabilities();
+              if (caps.focusMode && caps.focusMode.includes('continuous')) {
+                await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+              }
+            }
+          } catch (e) {}
+
           video.classList.remove('hidden');
           $('cameraPlaceholder').classList.add('hidden');
           $('roiOverlay').classList.remove('hidden');
-          $('btnScan').disabled = false;
-          $('btnStartCamera').textContent = '카메라 실행 중';
-          $('btnStartCamera').classList.replace('bg-slate-900', 'bg-emerald-700');
+          $('zoomGroup').classList.remove('hidden');
           statusLine.textContent = '준비됨';
+          return true;
         } catch (err) {
-          $('cameraPlaceholderText').textContent = '카메라 권한이 거부되었거나 사용할 수 없습니다.';
-          statusLine.textContent = '카메라 권한 확인 필요';
-          showToast('카메라 권한을 허용해주세요.');
+          $('cameraPlaceholderText').textContent = '카메라 권한이 필요합니다.';
+          statusLine.textContent = '권한 허용 후 다시 스캔을 눌러주세요.';
+          return false;
         }
       }
 
       async function applyZoom(level) {
-        document.querySelectorAll('.zoom-btn').forEach(function (btn) {
-          const active = parseFloat(btn.getAttribute('data-zoom')) === level;
-          btn.classList.toggle('bg-white', active);
-          btn.classList.toggle('text-indigo-700', active);
-          btn.classList.toggle('font-extrabold', active);
-          btn.classList.toggle('shadow-sm', active);
-          btn.classList.toggle('text-slate-600', !active);
-          btn.classList.toggle('font-bold', !active);
+        currentZoom = level;
+        document.querySelectorAll('.zoom-btn').forEach(function (b) {
+          b.classList.toggle('active', parseFloat(b.getAttribute('data-zoom')) === level);
         });
 
         const video = $('cameraVideo');
-        const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
-        if (track && track.getCapabilities) {
-          try {
-            const caps = track.getCapabilities();
-            if (caps.zoom) {
-              const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
-              await track.applyConstraints({ advanced: [{ zoom: clamped }] });
-              video.style.transform = '';
-              return;
+        let hwApplied = false;
+        try {
+          if (cameraStream) {
+            const track = cameraStream.getVideoTracks()[0];
+            if (track && track.getCapabilities) {
+              const caps = track.getCapabilities();
+              if (caps.zoom) {
+                const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, level));
+                await track.applyConstraints({ advanced: [{ zoom: clamped }] });
+                hwApplied = true;
+              }
             }
-          } catch (e) {}
-        }
-        video.style.transform = level === 1 ? '' : 'scale(' + level + ')';
+          }
+        } catch (e) {}
+
+        video.style.transform = hwApplied ? 'scale(1)' : 'scale(' + level + ')';
       }
 
-      async function triggerFocus(ev) {
-        const track = cameraStream ? cameraStream.getVideoTracks()[0] : null;
-        if (!track || !track.getCapabilities) return;
+      async function triggerFocus() {
+        if (!cameraStream) return;
         try {
-          const caps = track.getCapabilities();
-          const adv = {};
-          if (caps.focusMode && caps.focusMode.includes('continuous')) {
-            adv.focusMode = 'single-shot';
-          }
-          if (caps.pointsOfInterest) {
-            const rect = $('viewfinder').getBoundingClientRect();
-            adv.pointsOfInterest = [{
-              x: (ev.clientX - rect.left) / rect.width,
-              y: (ev.clientY - rect.top) / rect.height
-            }];
-          }
-          if (Object.keys(adv).length > 0) {
-            await track.applyConstraints({ advanced: [adv] });
-            setTimeout(function () {
-              if (caps.focusMode && caps.focusMode.includes('continuous')) {
-                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {});
-              }
-            }, 350);
+          const track = cameraStream.getVideoTracks()[0];
+          if (track && track.getCapabilities) {
+            const caps = track.getCapabilities();
+            if (caps.focusMode && caps.focusMode.includes('continuous')) {
+              await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+              showToast('초점을 다시 맞춥니다.');
+            }
           }
         } catch (e) {}
       }
 
-      async function runScan() {
+      // object-cover 기준 ROI 좌표 보정 후 OCR
+      async function runCameraScan() {
+        if (isScanning) return;
         const statusLine = $('ocrStatusLine');
-        if (!cameraStream || isScanning) return;
+
+        if (!cameraStream) {
+          const ok = await startCamera();
+          if (!ok) return;
+        }
+
         if (typeof window.Tesseract === 'undefined') {
-          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 눌러주세요.';
-          showToast('OCR 엔진이 아직 준비되지 않았습니다.');
+          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 시도하세요.';
+          showToast('OCR 엔진 로딩 중...');
           return;
         }
 
         const video = $('cameraVideo');
         const roiBox = $('roiBox');
-        const canvas = $('captureCanvas');
-        if (!video.videoWidth || !video.videoHeight) return;
+        if (!video.videoWidth || !video.videoHeight) {
+          statusLine.textContent = '카메라 준비 중... 다시 눌러주세요.';
+          return;
+        }
 
         isScanning = true;
-        statusLine.textContent = '인식 중...';
+        statusLine.textContent = '이미지 인식 중...';
 
         try {
-          // object-cover 렌더링 영역과 실제 비디오 원본 픽셀 매핑
           const vRect = video.getBoundingClientRect();
           const rRect = roiBox.getBoundingClientRect();
+
           const vw = video.videoWidth;
           const vh = video.videoHeight;
-          const elW = vRect.width;
-          const elH = vRect.height;
+          const vRatio = vw / vh;
+          const eRatio = vRect.width / vRect.height;
 
-          const videoRatio = vw / vh;
-          const elRatio = elW / elH;
-          let renderW, renderH, offsetX, offsetY;
-
-          if (videoRatio > elRatio) {
-            renderH = elH;
-            renderW = elH * videoRatio;
-            offsetX = (renderW - elW) / 2;
-            offsetY = 0;
-          } else {
-            renderW = elW;
-            renderH = elW / videoRatio;
+          let drawW, drawH, offsetX, offsetY;
+          if (eRatio > vRatio) {
+            drawW = vw;
+            drawH = vw / eRatio;
             offsetX = 0;
-            offsetY = (renderH - elH) / 2;
+            offsetY = (vh - drawH) / 2;
+          } else {
+            drawH = vh;
+            drawW = vh * eRatio;
+            offsetX = (vw - drawW) / 2;
+            offsetY = 0;
           }
 
-          const scaleX = vw / renderW;
-          const scaleY = vh / renderH;
-          const sx = Math.max(0, Math.floor((rRect.left - vRect.left + offsetX) * scaleX));
-          const sy = Math.max(0, Math.floor((rRect.top - vRect.top + offsetY) * scaleY));
-          const sw = Math.min(vw - sx, Math.floor(rRect.width * scaleX));
-          const sh = Math.min(vh - sy, Math.floor(rRect.height * scaleY));
+          const relX = (rRect.left - vRect.left) / vRect.width;
+          const relY = (rRect.top - vRect.top) / vRect.height;
+          const relW = rRect.width / vRect.width;
+          const relH = rRect.height / vRect.height;
 
-          if (sw <= 10 || sh <= 10) {
-            statusLine.textContent = '영역을 다시 맞춰주세요.';
-            return;
-          }
+          const sx = Math.max(0, Math.round(offsetX + relX * drawW));
+          const sy = Math.max(0, Math.round(offsetY + relY * drawH));
+          const sw = Math.max(10, Math.min(vw - sx, Math.round(relW * drawW)));
+          const sh = Math.max(10, Math.min(vh - sy, Math.round(relH * drawH)));
 
-          const up = Math.max(2, Math.min(3, 960 / sw));
-          canvas.width = Math.round(sw * up);
-          canvas.height = Math.round(sh * up);
+          const canvas = $('captureCanvas');
+          const scale = 2;
+          canvas.width = sw * scale;
+          canvas.height = sh * scale;
           const ctx = canvas.getContext('2d', { willReadFrequently: true });
           ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
-          // 그레이스케일 + 대비 강화
-          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const d = img.data;
-          const contrast = 1.65;
-          for (let i = 0; i < d.length; i += 4) {
-            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-            const adj = Math.max(0, Math.min(255, (g - 128) * contrast + 128));
-            d[i] = d[i + 1] = d[i + 2] = adj;
-          }
-          ctx.putImageData(img, 0, 0);
-
-          const res = await window.Tesseract.recognize(canvas, 'eng', {
-            tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-/'
-          });
-          const rawText = res && res.data && res.data.text ? res.data.text.trim() : '';
-          const candidate = extractOcrCandidate(rawText);
-
-          if (!candidate) {
-            statusLine.textContent = '번호를 찾지 못했습니다.';
-            showCameraNotFoundModal('');
-            return;
-          }
-
-          const matched = findAsset(candidate, false);
-          if (matched) {
-            statusLine.textContent = '일치 항목 발견';
-            vibrate([40, 30, 40]);
-            showFoundModal(matched);
-          } else {
-            statusLine.textContent = '리스트에 없음';
-            showCameraNotFoundModal(candidate);
-          }
+          enhanceContrast(ctx, canvas.width, canvas.height);
+          await recognizeCanvas(canvas);
         } catch (err) {
-          statusLine.textContent = '인식 오류: 다시 시도해주세요.';
+          statusLine.textContent = '스캔 오류: 다시 시도해주세요.';
+          showAlertModal('인식 실패', '[리스트에 없습니다.]', '수동으로 숫자 번호를 입력해주세요.', false, true);
         } finally {
           isScanning = false;
         }
       }
 
-      // =========================================================
-      // 파일 업로드 / 붙여넣기 / CSV 내보내기
-      // =========================================================
-      function mergeRows(rows) {
-        const prevMap = new Map(assets.map(function (a) { return [a.norm, a]; }));
-        const next = [];
-        const seen = new Set();
-
-        for (let i = 0; i < rows.length; i++) {
-          const r = rows[i];
-          const assetNo = String(r.assetNo || '').trim();
-          if (!assetNo) continue;
-          const norm = normalizeAssetNo(assetNo);
-          if (!norm || seen.has(norm)) continue;
-          seen.add(norm);
-          const prev = prevMap.get(norm);
-          next.push({
-            assetNo: assetNo,
-            norm: norm,
-            manageNo: String(r.manageNo || '').trim(),
-            itemName: String(r.itemName || '').trim(),
-            spec: String(r.spec || '').trim(),
-            location: String(r.location || '').trim(),
-            checked: prev ? prev.checked : false,
-            checkedAt: prev ? prev.checkedAt : ''
-          });
-        }
-
-        if (next.length === 0) {
-          showToast('유효한 자산번호를 찾지 못했습니다.');
+      async function handleNativeCapture(ev) {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file || isScanning) {
+          if (ev.target) ev.target.value = '';
           return;
         }
-        assets = next;
-        saveData();
-        syncTextarea();
-        updateUI();
-        showToast(next.length + '개 자산 리스트가 적용되었습니다.');
+
+        const statusLine = $('ocrStatusLine');
+        if (typeof window.Tesseract === 'undefined') {
+          statusLine.textContent = 'OCR 엔진 로딩 중입니다. 잠시 후 다시 시도하세요.';
+          ev.target.value = '';
+          return;
+        }
+
+        isScanning = true;
+        statusLine.textContent = '촬영 사진 분석 중...';
+
+        try {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          await new Promise(function (resolve, reject) {
+            img.onload = resolve;
+            img.onerror = reject;
+            img.src = url;
+          });
+
+          const canvas = $('captureCanvas');
+          const maxDim = 1800;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(url);
+
+          enhanceContrast(ctx, w, h);
+          await recognizeCanvas(canvas);
+        } catch (err) {
+          statusLine.textContent = '사진 분석 실패';
+          showAlertModal('인식 실패', '[리스트에 없습니다.]', '수동으로 숫자 번호를 입력해주세요.', false, true);
+        } finally {
+          isScanning = false;
+          ev.target.value = '';
+        }
       }
 
+      function enhanceContrast(ctx, w, h) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const contrast = 1.6;
+        for (let i = 0; i < d.length; i += 4) {
+          const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const adj = Math.max(0, Math.min(255, (g - 128) * contrast + 128));
+          d[i] = d[i + 1] = d[i + 2] = adj;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      async function recognizeCanvas(canvas) {
+        const statusLine = $('ocrStatusLine');
+        const res = await window.Tesseract.recognize(canvas, 'eng', {
+          tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+        });
+        const text = res && res.data && res.data.text ? res.data.text.trim() : '';
+        const candidate = extractOcrCandidate(text);
+        const matched = findAssetByOcr(candidate);
+
+        if (matched) {
+          statusLine.textContent = '인식 성공';
+          vibrate([40, 30, 40]);
+          showConfirmModal(matched, '스캔 결과 확인');
+        } else {
+          statusLine.textContent = '리스트에 없음';
+          showAlertModal('인식 결과', '[리스트에 없습니다.]', '수동 입력칸에 숫자를 직접 입력해 확인해주세요.', false, true);
+        }
+      }
+
+      // 파일 업로드 (SheetJS)
       function handleFileUpload(ev) {
         const file = ev.target.files && ev.target.files[0];
         if (!file) return;
-        const isCsv = file.name.toLowerCase().endsWith('.csv');
 
-        if (!isCsv && typeof window.XLSX !== 'undefined') {
-          const reader = new FileReader();
-          reader.onload = function (e) {
-            try {
-              const data = new Uint8Array(e.target.result);
-              const wb = window.XLSX.read(data, { type: 'array' });
-              const sheet = wb.Sheets[wb.SheetNames[0]];
-              const json = window.XLSX.utils.sheet_to_json(sheet, { defval: '' });
-              const rows = json.map(function (row) {
-                const pick = function (keys) {
-                  const ks = Object.keys(row);
-                  for (let i = 0; i < ks.length; i++) {
-                    const nk = ks[i].replace(/\s+/g, '');
-                    if (keys.some(function (t) { return nk.includes(t); })) return row[ks[i]];
-                  }
-                  return '';
-                };
-                return {
-                  assetNo: pick(['자산번호', '자산코드', 'asset']),
-                  manageNo: pick(['관리번호', 'manage']),
-                  itemName: pick(['품명', '물품명', 'item']),
-                  spec: pick(['규격명', '규격', 'spec']),
-                  location: pick(['사용위치', '위치', 'location'])
-                };
+        if (typeof window.XLSX === 'undefined') {
+          showToast('엑셀 파서 로딩 중입니다. 잠시 후 다시 시도하세요.');
+          ev.target.value = '';
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const wb = window.XLSX.read(data, { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const rows = window.XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+            const imported = [];
+            rows.forEach(function (r) {
+              const keys = Object.keys(r);
+              const pick = function (kw) {
+                const k = keys.find(function (key) { return key.replace(/\s+/g, '').includes(kw); });
+                return k ? String(r[k]).trim() : '';
+              };
+              const assetNo = pick('자산번호') || pick('자산');
+              if (!assetNo) return;
+              imported.push({
+                assetNo: assetNo.replace(/\s+/g, '').toUpperCase(),
+                mgmtNo: pick('관리번호') || pick('관리'),
+                name: pick('품명'),
+                spec: pick('규격명') || pick('규격'),
+                location: pick('사용위치') || pick('위치')
               });
-              mergeRows(rows);
-            } catch (err) {
-              showToast('엑셀 파일을 읽지 못했습니다.');
-            } finally {
-              ev.target.value = '';
-            }
-          };
-          reader.readAsArrayBuffer(file);
-        } else {
-          // CSV 폴백 파서 (SheetJS 없어도 동작)
-          const reader = new FileReader();
-          reader.onload = function (e) {
-            try {
-              const text = String(e.target.result || '');
-              parseTextLines(text, true);
-            } catch (err) {
-              showToast('CSV 파일을 읽지 못했습니다.');
-            } finally {
-              ev.target.value = '';
-            }
-          };
-          reader.readAsText(file, 'utf-8');
-        }
-      }
+            });
 
-      function parseTextLines(text, skipHeaderIfMatched) {
-        const lines = text.split(/\r?\n/).filter(function (l) { return l.trim().length > 0; });
-        const rows = [];
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim();
-          const cols = line.includes('\t') ? line.split('\t') : line.split(',');
-          if (i === 0 && skipHeaderIfMatched && cols[0].replace(/\s+/g, '').includes('자산번호')) {
-            continue;
+            if (imported.length === 0) {
+              showToast('자산번호 열을 찾지 못했습니다.');
+              return;
+            }
+
+            state.assets = imported;
+            state.confirmed = {};
+            saveState();
+            updateUI();
+            showToast(imported.length + '건의 장비를 불러왔습니다.');
+          } catch (err) {
+            showToast('파일을 읽는 중 오류가 발생했습니다.');
+          } finally {
+            ev.target.value = '';
           }
-          rows.push({
-            assetNo: cols[0] || '',
-            manageNo: cols[1] || '',
-            itemName: cols[2] || '',
-            spec: cols[3] || '',
-            location: cols.slice(4).join(' ') || ''
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      // 붙여넣기
+      function applyPaste(replaceAll) {
+        try {
+          const raw = String($('pasteInput').value || '').trim();
+          if (!raw) {
+            showToast('붙여넣을 자산번호를 입력해주세요.');
+            return;
+          }
+          const tokens = raw.split(/[\r\n,;\s]+/).map(function (t) {
+            return t.trim().toUpperCase();
+          }).filter(Boolean);
+
+          const newItems = tokens.map(function (no) {
+            return { assetNo: no, mgmtNo: '', name: '', spec: '', location: '' };
           });
+
+          if (replaceAll) {
+            state.assets = newItems;
+            state.confirmed = {};
+          } else {
+            const exists = new Set(state.assets.map(function (a) { return a.assetNo; }));
+            newItems.forEach(function (item) {
+              if (!exists.has(item.assetNo)) {
+                state.assets.push(item);
+                exists.add(item.assetNo);
+              }
+            });
+          }
+          saveState();
+          updateUI();
+          $('pasteInput').value = '';
+          showToast(replaceAll ? '목록을 덮어썼습니다.' : '목록에 추가했습니다.');
+        } catch (e) {
+          showToast('목록 반영 중 오류가 발생했습니다.');
         }
-        mergeRows(rows);
       }
 
-      function exportCsv() {
-        const header = '구분,자산번호,관리번호,품명,규격명,사용위치,확인시각\n';
-        const esc = function (v) { return '"' + String(v || '').replace(/"/g, '""') + '"'; };
-        const aRows = assets.map(function (a) {
-          return [a.checked ? '정상확인' : '미확인', a.assetNo, a.manageNo, a.itemName, a.spec, a.location, a.checkedAt].map(esc).join(',');
-        });
-        const dRows = disposed.map(function (d) {
-          return ['불용발견', d.assetNo, '', '', '', '', d.detectedAt].map(esc).join(',');
-        });
-        const blob = new Blob(['\uFEFF' + header + aRows.concat(dRows).join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = '장비전수조사_' + new Date().toISOString().slice(0, 10) + '.csv';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        showToast('CSV 파일을 다운로드합니다.');
+      // CSV 다운로드 (UTF-8 BOM)
+      function downloadCsv() {
+        try {
+          const lines = ['구분,자산번호,관리번호,품명,규격명,사용위치,확인여부'];
+          state.assets.forEach(function (a) {
+            const ok = state.confirmed[a.assetNo] ? '확인완료' : '미확인';
+            lines.push([
+              '정상목록',
+              a.assetNo,
+              a.mgmtNo,
+              a.name,
+              a.spec,
+              a.location,
+              ok
+            ].map(csvCell).join(','));
+          });
+          state.disposed.forEach(function (d) {
+            lines.push(['불용리스트', d.number, '', '', '', '', '불용(' + (d.time || '') + ')'].map(csvCell).join(','));
+          });
+
+          const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = '장비_전수조사_결과.csv';
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        } catch (e) {
+          showToast('CSV 다운로드 실패');
+        }
       }
 
-      // =========================================================
-      // 안전한 초기화 (DOMContentLoaded + try-catch)
-      // =========================================================
-      function init() {
-        try { loadData(); } catch (e) {}
-        try { updateUI(); } catch (e) {}
+      function csvCell(v) {
+        const s = String(v || '').replace(/"/g, '""');
+        return '"' + s + '"';
+      }
 
-        // 메인 탭 전환
+      // 초기화
+      document.addEventListener('DOMContentLoaded', function () {
+        try {
+          loadState();
+          updateUI();
+        } catch (e) {}
+
+        // 수동 입력: 숫자 이외 즉시 제거
+        try {
+          const manualInput = $('manualInput');
+          manualInput.addEventListener('input', function () {
+            const cleaned = this.value.replace(/[^0-9]/g, '');
+            if (this.value !== cleaned) this.value = cleaned;
+          });
+          manualInput.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              handleManualSearch();
+            }
+          });
+          $('btnManualSearch').addEventListener('click', handleManualSearch);
+        } catch (e) {}
+
+        // 하단 탭 전환
         try {
           document.querySelectorAll('.nav-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
               const target = btn.getAttribute('data-tab');
               ['scan', 'status', 'list'].forEach(function (id) {
-                const sec = $('tab-' + id);
-                if (sec) sec.classList.toggle('hidden', id !== target);
+                $('tab-' + id).classList.toggle('hidden', id !== target);
               });
               document.querySelectorAll('.nav-btn').forEach(function (b) {
-                const active = b.getAttribute('data-tab') === target;
-                b.classList.toggle('text-indigo-600', active);
-                b.classList.toggle('font-extrabold', active);
-                b.classList.toggle('text-slate-500', !active);
-                b.classList.toggle('font-semibold', !active);
+                b.classList.toggle('active', b.getAttribute('data-tab') === target);
               });
               if (target === 'status') updateUI();
             });
           });
         } catch (e) {}
 
-        // 현황 서브 탭
+        // 카메라 & 스캔 & 줌 & 포커스
         try {
-          document.querySelectorAll('.subtab-btn').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              currentSubTab = btn.getAttribute('data-subtab');
-              document.querySelectorAll('.subtab-btn').forEach(function (b) {
-                const active = b.getAttribute('data-subtab') === currentSubTab;
-                b.classList.toggle('bg-white', active);
-                b.classList.toggle('shadow-sm', active);
-                b.classList.toggle('font-extrabold', active);
-                b.classList.toggle('text-emerald-700', active && currentSubTab === 'checked');
-                b.classList.toggle('text-rose-700', active && currentSubTab === 'disposed');
-                b.classList.toggle('text-amber-700', active && currentSubTab === 'unchecked');
-                b.classList.toggle('text-slate-600', !active);
-                b.classList.toggle('font-bold', !active);
-              });
-              renderStatusList();
-            });
+          $('btnScan').addEventListener('click', runCameraScan);
+          $('nativeCameraInput').addEventListener('change', handleNativeCapture);
+          $('viewfinder').addEventListener('click', function (ev) {
+            if (ev.target && ev.target.closest && ev.target.closest('#zoomGroup')) return;
+            triggerFocus();
           });
-        } catch (e) {}
-
-        // 수동 조회
-        try {
-          $('btnManualSearch').addEventListener('click', handleManualSearch);
-          $('manualInput').addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') handleManualSearch();
-          });
-        } catch (e) {}
-
-        // 카메라 & 줌 & 포커스 & 스캔
-        try {
-          $('btnStartCamera').addEventListener('click', startCamera);
-          $('btnScan').addEventListener('click', runScan);
           document.querySelectorAll('.zoom-btn').forEach(function (btn) {
             btn.addEventListener('click', function () {
               applyZoom(parseFloat(btn.getAttribute('data-zoom')));
             });
           });
-          $('viewfinder').addEventListener('click', triggerFocus);
         } catch (e) {}
 
-        // 현황 CSV / 초기화
+        // 모달 버튼
         try {
-          $('btnExportCsv').addEventListener('click', exportCsv);
-          $('btnOpenReset').addEventListener('click', function () {
-            $('resetModal').classList.remove('hidden');
-            $('resetModal').classList.add('flex');
+          $('btnCancelUSelect').addEventListener('click', function () {
+            $('modalUSelect').classList.add('hidden');
           });
-          $('btnCancelReset').addEventListener('click', function () {
-            $('resetModal').classList.add('hidden');
-            $('resetModal').classList.remove('flex');
+          $('btnConfirmOk').addEventListener('click', function () {
+            if (pendingAsset) {
+              state.confirmed[pendingAsset.assetNo] = new Date().toISOString();
+              saveState();
+              updateUI();
+              showToast('확인 완료 목록에 등재되었습니다.');
+            }
+            closeConfirmModal();
           });
-          $('btnConfirmReset').addEventListener('click', function () {
-            assets.forEach(function (a) { a.checked = false; a.checkedAt = ''; });
-            disposed = [];
-            saveData();
-            updateUI();
-            $('resetModal').classList.add('hidden');
-            $('resetModal').classList.remove('flex');
-            showToast('기록이 초기화되었습니다.');
+          $('btnConfirmCancel').addEventListener('click', closeConfirmModal);
+          $('btnAlertOk').addEventListener('click', function () {
+            $('modalAlert').classList.add('hidden');
+            if (alertFocusManual) {
+              $('manualInput').focus();
+              alertFocusManual = false;
+            }
           });
+        } catch (e) {}
+
+        // 현황 필터 & CSV
+        try {
+          document.querySelectorAll('.filter-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              activeFilter = btn.getAttribute('data-filter');
+              document.querySelectorAll('.filter-btn').forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-filter') === activeFilter);
+              });
+              renderStatusList();
+            });
+          });
+          $('btnDownloadCsv').addEventListener('click', downloadCsv);
         } catch (e) {}
 
         // 리스트 관리
         try {
-          $('fileInput').addEventListener('change', handleFileUpload);
-          $('btnApplyBulk').addEventListener('click', function () {
-            const val = $('bulkTextarea').value.trim();
-            if (!val) {
-              showToast('입력된 내용이 없습니다.');
-              return;
-            }
-            parseTextLines(val, true);
-          });
-          $('btnRestoreSamples').addEventListener('click', function () {
-            loadSamples();
+          $('fileUpload').addEventListener('change', handleFileUpload);
+          $('btnAddPaste').addEventListener('click', function () { applyPaste(false); });
+          $('btnReplacePaste').addEventListener('click', function () { applyPaste(true); });
+          $('btnLoadSample').addEventListener('click', function () {
+            state.assets = SAMPLE_ASSETS.map(function (a) { return Object.assign({}, a); });
+            state.confirmed = {};
+            saveState();
             updateUI();
-            showToast('샘플 5개가 복원되었습니다.');
+            showToast('샘플 데이터를 불러왔습니다.');
+          });
+          $('btnResetAll').addEventListener('click', function () {
+            state = { assets: [], confirmed: {}, disposed: [] };
+            saveState();
+            updateUI();
+            showToast('전체 데이터를 초기화했습니다.');
           });
         } catch (e) {}
-      }
-
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-      } else {
-        init();
-      }
+      });
     })();
   </script>
 </body>
