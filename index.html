@@ -1792,6 +1792,19 @@
           var manualInput = $('manualInput');
           manualInput.addEventListener('input', function () {
             var filtered = digitsOnly(manualInput.value);
+            if (manualInput.value !== filtered) {
+              manualInput.value = filtered;
+            }
+          });
+          manualInput.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              handleManualSearch();
+            }
+          });
+          $('btnManualSearch').addEventListener('click', handleManualSearch);
+        } catch (e) {}
+
         // 카메라 & 줌 & 갤러리
         try {
           $('btnScan').addEventListener('click', handleScanClick);
