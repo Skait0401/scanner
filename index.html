@@ -332,7 +332,7 @@
       background: #0f172a;
       padding: 10px;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(3, 1fr);
       gap: 8px;
     }
 
@@ -743,10 +743,12 @@
           </div>
 
           <div class="camera-actions">
-            <button id="btnScan" type="button" class="btn btn-primary">스캔</button>
-            <button id="btnNativeCam" type="button" class="btn btn-dark">기본 카메라로 찍기</button>
+            <button id="btnScan" type="button" class="btn btn-primary" style="padding:12px 6px;">스캔</button>
+            <button id="btnNativeCam" type="button" class="btn btn-dark" style="padding:12px 6px;">촬영</button>
+            <button id="btnGallery" type="button" class="btn btn-ghost" style="padding:12px 6px; background:#334155; color:#fff;">갤러리</button>
           </div>
           <input id="nativeCamInput" type="file" accept="image/*" capture="environment" style="display:none;" />
+          <input id="galleryInput" type="file" accept="image/*" style="display:none;" />
         </div>
       </section>
 
@@ -1526,8 +1528,8 @@
         }
       }
 
-      // 기본 카메라 촬영 사진 OCR
-      async function handleNativeCapture(ev) {
+      // 기본 카메라 촬영 / 갤러리 선택 사진 OCR
+      async function handleImageFileCapture(ev, sourceLabel) {
         var file = ev.target.files && ev.target.files[0];
         if (!file) return;
         if (!window.Tesseract) {
@@ -1556,7 +1558,7 @@
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           enhanceContrast(ctx, canvas.width, canvas.height);
 
-          await runOcrOnCanvas(canvas, '기본카메라');
+          await runOcrOnCanvas(canvas, sourceLabel || '사진');
         } catch (e) {
           $('ocrStatusLine').textContent = '사진 분석 실패';
           $('modalNotFound').classList.remove('hidden');
@@ -1790,21 +1792,21 @@
           var manualInput = $('manualInput');
           manualInput.addEventListener('input', function () {
             var filtered = digitsOnly(manualInput.value);
-            if (manualInput.value !== filtered) manualInput.value = filtered;
-          });
-          manualInput.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Enter') handleManualSearch();
-          });
-          $('btnManualSearch').addEventListener('click', handleManualSearch);
-        } catch (e) {}
-
-        // 카메라 & 줌
+        // 카메라 & 줌 & 갤러리
         try {
           $('btnScan').addEventListener('click', handleScanClick);
           $('btnNativeCam').addEventListener('click', function () {
             $('nativeCamInput').click();
           });
-          $('nativeCamInput').addEventListener('change', handleNativeCapture);
+          $('nativeCamInput').addEventListener('change', function (ev) {
+            handleImageFileCapture(ev, '촬영');
+          });
+          $('btnGallery').addEventListener('click', function () {
+            $('galleryInput').click();
+          });
+          $('galleryInput').addEventListener('change', function (ev) {
+            handleImageFileCapture(ev, '갤러리');
+          });
           $('btnRetryCamera').addEventListener('click', startCamera);
           $('cameraViewport').addEventListener('click', function (ev) {
             if (ev.target && ev.target.closest && ev.target.closest('.zoom-controls')) return;
